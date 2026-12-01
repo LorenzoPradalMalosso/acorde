@@ -4,7 +4,9 @@ import br.com.acorde.carbono.dto.ActivityRequest;
 import br.com.acorde.carbono.dto.ActivityRevisionRequest;
 import br.com.acorde.carbono.dto.ActivityResponse;
 import br.com.acorde.carbono.dto.CalculationResponse;
-import br.com.acorde.carbono.repository.FactorRepository;
+import br.com.acorde.carbono.dto.Transport;
+import br.com.acorde.calculos.EmissionCalculation;
+import br.com.acorde.fatores.repository.FactorRepository;
 import br.com.acorde.organizacoes.model.MemberRole;
 import br.com.acorde.organizacoes.repository.OrganizationMemberRepository;
 import br.com.acorde.platform.errors.ApiException;
@@ -14,6 +16,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.springframework.http.HttpStatus;
@@ -25,6 +28,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CarbonActivityService {
+    private static final String ACTIVITY_ROWS = """
+            SELECT a.id, a.membro_id, a.categoria, a.periodo_inicio, a.periodo_fim, a.quantidade, a.unidade,
+                   a.estado, a.justificativa_pendencia, r.revisao, r.resultado_kg_co2e, r.vigente,
+                   COALESCE(e.regiao_rede, d.regiao) AS regiao, d.modalidade, d.combustivel,
+                   d.distancia_ida_volta_km, d.dias_viagens, d.ocupacao, COALESCE(f.sintetico, FALSE) AS sintetico
+            FROM atividades_emissoras a
+            LEFT JOIN dados_energia e ON e.atividade_id = a.id
+            LEFT JOIN dados_deslocamento d ON d.atividade_id = a.id
+            LEFT JOIN registros_emissao r ON r.atividade_id = a.id
+                AND r.revisao = (SELECT MAX(ultima.revisao) FROM registros_emissao ultima WHERE ultima.atividade_id = a.id)
+            LEFT JOIN fatores_emissao f ON f.id = r.fator_id
+            """;
+
     private final JdbcTemplate jdbc;
     private final FactorRepository factors;
     private final OrganizationMemberRepository members;
@@ -40,12 +56,15 @@ public class CarbonActivityService {
         requireRole(jwt, MemberRole.GESTOR);
         validatePeriod(request);
         if (request.consumptionKwh() == null || request.consumptionKwh().signum() <= 0
-                || request.mode() != null || request.roundTripDistanceKm() != null || request.commutingDays() != null) {
+                || request.mode() != null || request.roundTripDistanceKm() != null || request.commutingDays() != null
+                || request.fuel() != null || request.occupancy() != null) {
             throw invalid("Energia exige consumo positivo em kWh e não aceita campos de deslocamento");
         }
-        return persist("ENERGIA_ELETRICA", request.consumptionKwh(), "kWh", request, jwt,
+        String region = activityRegion(request.region());
+        return persist("ENERGIA_ELETRICA", new CalculationInput(request.consumptionKwh(), "kWh", region, null, null,
+                        null, null, null, request.periodStart(), request.periodEnd()), request.idempotencyKey(), jwt,
                 activityId -> jdbc.update("INSERT INTO dados_energia(atividade_id, consumo_kwh, regiao_rede) VALUES (?, ?, ?)",
-                        activityId, request.consumptionKwh(), request.region().trim()));
+                        activityId, request.consumptionKwh(), region));
     }
 
     @Transactional
@@ -56,84 +75,81 @@ public class CarbonActivityService {
                 || request.commutingDays() == null || request.consumptionKwh() != null) {
             throw invalid("Deslocamento exige modalidade, distância de ida e volta e dias com viagem");
         }
-        BigDecimal quantity = request.roundTripDistanceKm().multiply(request.commutingDays());
-        return persist("DESLOCAMENTO", quantity, "passageiro-km", request, jwt,
+        String mode = Transport.code(request.mode());
+        String fuel = Transport.code(request.fuel());
+        validateTransport(mode, fuel);
+        String region = activityRegion(request.region());
+        BigDecimal quantity = commuteQuantity(request.roundTripDistanceKm(), request.commutingDays());
+        return persist("DESLOCAMENTO", new CalculationInput(quantity, "passageiro-km", region, mode, fuel,
+                        request.occupancy(), request.roundTripDistanceKm(), request.commutingDays(),
+                        request.periodStart(), request.periodEnd()), request.idempotencyKey(), jwt,
                 activityId -> jdbc.update("""
-                        INSERT INTO dados_deslocamento(atividade_id, modalidade, regiao, distancia_ida_volta_km, dias_viagens, ocupacao)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """, activityId, request.mode().trim().toUpperCase(java.util.Locale.ROOT),
-                        request.region().trim(), request.roundTripDistanceKm(), request.commutingDays(), request.occupancy()));
+                        INSERT INTO dados_deslocamento(atividade_id, modalidade, regiao, distancia_ida_volta_km,
+                                                       dias_viagens, ocupacao, combustivel)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, activityId, mode, region, request.roundTripDistanceKm(), request.commutingDays(),
+                        request.occupancy(), fuel));
     }
 
-    private ActivityResponse persist(String category, BigDecimal quantity, String unit, ActivityRequest request,
+    private ActivityResponse persist(String category, CalculationInput input, UUID idempotencyKey,
                                      Jwt jwt, Consumer<UUID> saveDetails) {
         UUID organizationId = claimUuid(jwt, "organization_id");
         UUID memberId = claimUuid(jwt, "member_id");
         UUID existing = jdbc.query("""
                 SELECT id FROM atividades_emissoras WHERE organizacao_id = ? AND membro_id = ? AND chave_idempotencia = ?
-                """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, organizationId, memberId, request.idempotencyKey());
+                """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, organizationId, memberId, idempotencyKey);
         if (existing != null) return find(existing, organizationId, jwt);
 
         UUID activityId = UUID.randomUUID();
-        List<Map<String, Object>> compatibleFactors = factors.findCompatible(category, expectedScope(category), unit, request.region().trim(),
-                request.periodStart(), request.periodEnd());
-        Map<String, Object> factor = selectUnambiguousFactor(compatibleFactors, request.region().trim());
-        String state = factor == null ? "PENDENTE" : "VALIDA";
-        String reason = pendingReason(factor, compatibleFactors);
+        EmissionCalculation calculation = evaluate(category, input, organizationId);
         int inserted = jdbc.update("""
                 INSERT INTO atividades_emissoras(id, organizacao_id, membro_id, categoria, periodo_inicio, periodo_fim,
                     quantidade, unidade, estado, justificativa_pendencia, chave_idempotencia)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (organizacao_id, membro_id, chave_idempotencia) DO NOTHING
-                """, activityId, organizationId, memberId, category, request.periodStart(), request.periodEnd(),
-                quantity, unit, state, reason, request.idempotencyKey());
+                """, activityId, organizationId, memberId, category, input.start(), input.end(),
+                input.quantity(), input.unit(), calculation.state(), calculation.reason(), idempotencyKey);
         if (inserted == 0) {
             UUID concurrentDuplicate = jdbc.query("""
                     SELECT id FROM atividades_emissoras
                     WHERE organizacao_id = ? AND membro_id = ? AND chave_idempotencia = ?
                     """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null,
-                    organizationId, memberId, request.idempotencyKey());
+                    organizationId, memberId, idempotencyKey);
             return find(concurrentDuplicate, organizationId, jwt);
         }
         saveDetails.accept(activityId);
-        insertCalculation(activityId, organizationId, 1, factor, unit, quantity, request.periodStart(),
-                request.periodEnd(), request.region().trim(), state, reason);
+        insertCalculation(activityId, organizationId, 1, input, calculation);
         return find(activityId, organizationId, jwt);
     }
 
-    private void insertCalculation(UUID activityId, UUID organizationId, int revision, Map<String, Object> factor,
-                                   String unit, BigDecimal quantity, LocalDate periodStart, LocalDate periodEnd,
-                                   String region, String state, String reason) {
+    private void insertCalculation(UUID activityId, UUID organizationId, int revision, CalculationInput input,
+                                   EmissionCalculation calculation) {
+        Map<String, Object> factor = calculation.factor() == null ? Map.of() : calculation.factor();
         jdbc.update("""
                 INSERT INTO registros_emissao(id, atividade_id, organizacao_id, revisao, fator_id,
                     fator_valor_aplicado, fator_fonte_aplicada, fator_versao_aplicada, fator_escopo_aplicado,
                     fator_regiao_aplicada, fator_premissas_aplicadas, fator_unidade_aplicada,
                     unidade_atividade_aplicada, quantidade_aplicada, periodo_inicio_aplicado, periodo_fim_aplicado,
                     regiao_aplicada, resultado_kg_co2e, unidade_resultado,
-                    estado, vigente, justificativa)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    estado, vigente, justificativa, modalidade_aplicada, combustivel_aplicado,
+                    ocupacao_aplicada, quantidade_fator_aplicada, distancia_ida_volta_aplicada, dias_viagens_aplicados)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, UUID.randomUUID(), activityId, organizationId, revision,
-                factor == null ? null : factor.get("id"),
-                factor == null ? null : factor.get("valor"),
-                factor == null ? null : factor.get("fonte"),
-                factor == null ? null : factor.get("versao"),
-                factor == null ? null : factor.get("escopo"),
-                factor == null ? null : factor.get("regiao"),
-                factor == null ? null : factor.get("premissas"),
-                factor == null ? null : factor.get("unidade_atividade"),
-                unit, quantity, periodStart, periodEnd, region,
-                factor == null ? null : ((BigDecimal) factor.get("valor")).multiply(quantity).setScale(8, RoundingMode.HALF_UP),
-                factor == null ? null : factor.get("unidade_resultado"),
-                state, factor != null, reason);
+                factor.get("id"), factor.get("valor"), factor.get("fonte"), factor.get("versao"), factor.get("escopo"),
+                factor.get("regiao"), factor.get("premissas"), factor.get("unidade_atividade"),
+                input.unit(), input.quantity(), input.start(), input.end(), Objects.toString(input.region(), ""),
+                calculation.result(), factor.get("unidade_resultado"), calculation.state(), calculation.factor() != null,
+                calculation.reason(), input.mode(), input.fuel(), input.occupancy(), calculation.appliedQuantity(),
+                input.distance(), input.days());
     }
 
-    private static Map<String, Object> selectUnambiguousFactor(List<Map<String, Object>> matches, String region) {
-        List<Map<String, Object>> exact = matches.stream()
-                .filter(factor -> region.equals(factor.get("regiao"))).toList();
-        List<Map<String, Object>> candidates = exact.isEmpty()
-                ? matches.stream().filter(factor -> "*".equals(factor.get("regiao"))).toList()
-                : exact;
-        return candidates.size() == 1 ? candidates.getFirst() : null;
+    private EmissionCalculation evaluate(String category, CalculationInput input, UUID organizationId) {
+        if ("DESLOCAMENTO".equals(category) && !Transport.isMode(input.mode())) {
+            return new EmissionCalculation(null, null, null, "Informe uma modalidade de transporte suportada.");
+        }
+        var catalog = factors.findForCalculation(category, expectedScope(category), input.region(), input.mode(), organizationId);
+        return EmissionCalculation.evaluate(catalog, input.region(), input.mode(), input.fuel(),
+                input.occupancy(), input.quantity(), input.start(), input.end());
     }
 
     private static String expectedScope(String category) {
@@ -144,24 +160,12 @@ public class CarbonActivityService {
         };
     }
 
-    private static String pendingReason(Map<String, Object> factor, List<Map<String, Object>> matches) {
-        if (factor != null) return null;
-        if (matches.isEmpty()) {
-            return "Nenhum fator de emissão compatível com a fonte, unidade e região cobre todo o período do registro.";
-        }
-        return "Há mais de um fator aplicável para a mesma região e período. O catálogo precisa ser revisado.";
-    }
-
     @Transactional(readOnly = true)
     public List<ActivityResponse> list(Jwt jwt) {
         UUID organization = claimUuid(jwt, "organization_id");
         UUID member = claimUuid(jwt, "member_id");
         boolean manager = "GESTOR".equals(jwt.getClaimAsString("role"));
-        return jdbc.query("""
-                SELECT a.id, a.membro_id, a.categoria, a.periodo_inicio, a.periodo_fim, a.quantidade, a.unidade,
-                       a.estado, a.justificativa_pendencia, r.revisao, r.resultado_kg_co2e, r.vigente
-                FROM atividades_emissoras a LEFT JOIN registros_emissao r ON r.atividade_id = a.id
-                    AND r.revisao = (SELECT MAX(last_revision.revisao) FROM registros_emissao last_revision WHERE last_revision.atividade_id = a.id)
+        return jdbc.query(ACTIVITY_ROWS + """
                 WHERE a.organizacao_id = ? AND (? = TRUE OR a.membro_id = ?)
                 ORDER BY a.periodo_inicio DESC, a.criado_em DESC
                 """, mapper(member, manager), organization, manager, member);
@@ -178,75 +182,95 @@ public class CarbonActivityService {
         UUID memberId = claimUuid(jwt, "member_id");
         String category = lockOwnedActivity(activityId, organizationId, memberId);
         requireRole(jwt, "ENERGIA_ELETRICA".equals(category) ? MemberRole.GESTOR : MemberRole.COLABORADOR);
-        if (request.periodEnd().isBefore(request.periodStart())) throw invalid("End date must not precede start date");
+        if (request.periodEnd().isBefore(request.periodStart())) throw invalid("Período final deve ser igual ou posterior ao inicial");
 
         BigDecimal quantity;
         String unit;
+        String region = activityRegion(request.region());
         if ("ENERGIA_ELETRICA".equals(category)) {
             if (request.consumptionKwh() == null || request.consumptionKwh().signum() <= 0
-                    || request.mode() != null || request.roundTripDistanceKm() != null || request.commutingDays() != null) {
-                throw invalid("Energy revision requires positive kWh and no commute fields");
+                    || request.mode() != null || request.roundTripDistanceKm() != null || request.commutingDays() != null
+                    || request.fuel() != null || request.occupancy() != null) {
+                throw invalid("Energia exige consumo positivo em kWh e não aceita campos de deslocamento");
             }
             quantity = request.consumptionKwh();
             unit = "kWh";
             jdbc.update("UPDATE dados_energia SET consumo_kwh = ?, regiao_rede = ? WHERE atividade_id = ?",
-                    quantity, request.region().trim(), activityId);
+                    quantity, region, activityId);
         } else {
             if (request.mode() == null || request.mode().isBlank() || request.roundTripDistanceKm() == null
                     || request.commutingDays() == null || request.consumptionKwh() != null) {
-                throw invalid("Commute revision requires mode, round-trip distance and commuting days");
+                throw invalid("Deslocamento exige modalidade, distância de ida e volta e dias com viagem");
             }
-            quantity = request.roundTripDistanceKm().multiply(request.commutingDays());
+            String mode = Transport.code(request.mode());
+            String fuel = Transport.code(request.fuel());
+            validateTransport(mode, fuel);
+            quantity = commuteQuantity(request.roundTripDistanceKm(), request.commutingDays());
             unit = "passageiro-km";
             jdbc.update("""
                     UPDATE dados_deslocamento
-                    SET modalidade = ?, regiao = ?, distancia_ida_volta_km = ?, dias_viagens = ?, ocupacao = ?
+                    SET modalidade = ?, regiao = ?, distancia_ida_volta_km = ?, dias_viagens = ?, ocupacao = ?, combustivel = ?
                     WHERE atividade_id = ?
-                    """, request.mode().trim().toUpperCase(java.util.Locale.ROOT), request.region().trim(),
-                    request.roundTripDistanceKm(), request.commutingDays(), request.occupancy(), activityId);
+                    """, mode, region, request.roundTripDistanceKm(), request.commutingDays(), request.occupancy(), fuel, activityId);
         }
         jdbc.update("""
                 UPDATE atividades_emissoras
                 SET periodo_inicio = ?, periodo_fim = ?, quantidade = ?, unidade = ?
                 WHERE id = ? AND organizacao_id = ? AND membro_id = ?
                 """, request.periodStart(), request.periodEnd(), quantity, unit, activityId, organizationId, memberId);
-        return reprocess(activityId, jwt);
+        return reprocess(activityId, jwt, true);
     }
 
     @Transactional
     public ActivityResponse reprocess(UUID activityId, Jwt jwt) {
+        return reprocess(activityId, jwt, false);
+    }
+
+    private ActivityResponse reprocess(UUID activityId, Jwt jwt, boolean revisedInputs) {
         UUID organizationId = claimUuid(jwt, "organization_id");
         UUID memberId = claimUuid(jwt, "member_id");
         String category = lockOwnedActivity(activityId, organizationId, memberId);
         requireRole(jwt, "ENERGIA_ELETRICA".equals(category) ? MemberRole.GESTOR : MemberRole.COLABORADOR);
-        Map<String, Object> activity = jdbc.queryForMap("""
+        CalculationInput input = jdbc.queryForObject("""
                 SELECT a.periodo_inicio, a.periodo_fim, a.quantidade, a.unidade,
-                       COALESCE(e.regiao_rede, d.regiao) AS regiao
+                       COALESCE(e.regiao_rede, d.regiao) AS regiao, d.modalidade, d.combustivel, d.ocupacao,
+                       d.distancia_ida_volta_km, d.dias_viagens
                 FROM atividades_emissoras a
                 LEFT JOIN dados_energia e ON e.atividade_id = a.id
                 LEFT JOIN dados_deslocamento d ON d.atividade_id = a.id
                 WHERE a.id = ? AND a.organizacao_id = ? AND a.membro_id = ?
-                """, activityId, organizationId, memberId);
-        String unit = (String) activity.get("unidade");
-        String region = ((String) activity.get("regiao")).trim();
-        LocalDate periodStart = ((java.sql.Date) activity.get("periodo_inicio")).toLocalDate();
-        LocalDate periodEnd = ((java.sql.Date) activity.get("periodo_fim")).toLocalDate();
-        BigDecimal quantity = (BigDecimal) activity.get("quantidade");
-        List<Map<String, Object>> compatibleFactors = factors.findCompatible(category, expectedScope(category), unit,
-                region, periodStart, periodEnd);
-        Map<String, Object> factor = selectUnambiguousFactor(compatibleFactors, region);
-        String state = factor == null ? "PENDENTE" : "VALIDA";
-        String reason = pendingReason(factor, compatibleFactors);
+                """, (rs, row) -> new CalculationInput(rs.getBigDecimal("quantidade"), rs.getString("unidade"),
+                Transport.code(rs.getString("regiao")), Transport.code(rs.getString("modalidade")),
+                Transport.code(rs.getString("combustivel")), rs.getBigDecimal("ocupacao"),
+                rs.getBigDecimal("distancia_ida_volta_km"), rs.getBigDecimal("dias_viagens"),
+                rs.getObject("periodo_inicio", LocalDate.class), rs.getObject("periodo_fim", LocalDate.class)),
+                activityId, organizationId, memberId);
+        EmissionCalculation calculation = input.region() == null
+                ? new EmissionCalculation(null, null, null, "Informe a região ou rede elétrica para calcular.")
+                : evaluate(category, input, organizationId);
+        if (!revisedInputs && sameCalculation(activityId, calculation)) return find(activityId, organizationId, jwt);
         Integer nextRevision = jdbc.queryForObject(
                 "SELECT COALESCE(MAX(revisao), 0) + 1 FROM registros_emissao WHERE atividade_id = ?", Integer.class, activityId);
 
         jdbc.update("UPDATE registros_emissao SET estado = 'SUBSTITUIDA', vigente = FALSE WHERE atividade_id = ? AND vigente = TRUE",
                 activityId);
-        insertCalculation(activityId, organizationId, nextRevision, factor, unit, quantity, periodStart,
-                periodEnd, region, state, reason);
+        insertCalculation(activityId, organizationId, nextRevision, input, calculation);
         jdbc.update("UPDATE atividades_emissoras SET estado = ?, justificativa_pendencia = ? WHERE id = ?",
-                state, reason, activityId);
+                calculation.state(), calculation.reason(), activityId);
         return find(activityId, organizationId, jwt);
+    }
+
+    private boolean sameCalculation(UUID activityId, EmissionCalculation calculation) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT COALESCE((
+                    SELECT estado = ? AND fator_id IS NOT DISTINCT FROM CAST(? AS UUID)
+                      AND resultado_kg_co2e IS NOT DISTINCT FROM CAST(? AS NUMERIC)
+                      AND quantidade_fator_aplicada IS NOT DISTINCT FROM CAST(? AS NUMERIC)
+                      AND justificativa IS NOT DISTINCT FROM CAST(? AS TEXT)
+                    FROM registros_emissao WHERE atividade_id = ?
+                    ORDER BY revisao DESC LIMIT 1), FALSE)
+                """, Boolean.class, calculation.state(), calculation.factor() == null ? null : calculation.factor().get("id"),
+                calculation.result(), calculation.appliedQuantity(), calculation.reason(), activityId));
     }
 
     private String lockOwnedActivity(UUID activityId, UUID organizationId, UUID memberId) {
@@ -273,8 +297,13 @@ public class CarbonActivityService {
                        r.fator_premissas_aplicadas, r.fator_unidade_aplicada,
                        r.unidade_atividade_aplicada, r.quantidade_aplicada, r.periodo_inicio_aplicado,
                        r.periodo_fim_aplicado, r.regiao_aplicada, r.resultado_kg_co2e,
-                       r.unidade_resultado, r.estado, r.vigente, r.justificativa, r.calculado_em
+                       r.unidade_resultado, r.estado, r.vigente, r.justificativa, r.calculado_em,
+                       r.modalidade_aplicada, r.combustivel_aplicado, r.ocupacao_aplicada, r.quantidade_fator_aplicada,
+                       r.distancia_ida_volta_aplicada, r.dias_viagens_aplicados,
+                       f.valido_desde, f.valido_ate, f.fonte_url, f.referencia_fonte, f.limite, f.gases, f.metodo,
+                       COALESCE(f.sintetico, FALSE) AS sintetico
                 FROM registros_emissao r JOIN atividades_emissoras a ON a.id = r.atividade_id
+                LEFT JOIN fatores_emissao f ON f.id = r.fator_id
                 WHERE r.atividade_id = ? AND a.organizacao_id = ? AND (? = TRUE OR a.membro_id = ?)
                 ORDER BY r.revisao
                 """, (rs, row) -> new CalculationResponse(
@@ -287,17 +316,19 @@ public class CarbonActivityService {
                 rs.getString("regiao_aplicada"),
                 rs.getBigDecimal("resultado_kg_co2e"), rs.getString("unidade_resultado"),
                 rs.getString("estado"), rs.getBoolean("vigente"), rs.getString("justificativa"),
-                rs.getObject("calculado_em", OffsetDateTime.class)), activityId, organizationId, manager, memberId);
+                rs.getObject("calculado_em", OffsetDateTime.class), rs.getString("modalidade_aplicada"),
+                rs.getString("combustivel_aplicado"), rs.getBigDecimal("ocupacao_aplicada"),
+                rs.getBigDecimal("quantidade_fator_aplicada"), rs.getObject("valido_desde", LocalDate.class),
+                rs.getObject("valido_ate", LocalDate.class), rs.getString("fonte_url"),
+                rs.getString("referencia_fonte"), rs.getString("limite"), rs.getString("gases"),
+                rs.getString("metodo"), rs.getBoolean("sintetico"), rs.getBigDecimal("distancia_ida_volta_aplicada"),
+                rs.getBigDecimal("dias_viagens_aplicados")), activityId, organizationId, manager, memberId);
     }
 
     private ActivityResponse find(UUID id, UUID organization, Jwt jwt) {
         boolean manager = "GESTOR".equals(jwt.getClaimAsString("role"));
         UUID member = claimUuid(jwt, "member_id");
-        List<ActivityResponse> rows = jdbc.query("""
-                SELECT a.id, a.membro_id, a.categoria, a.periodo_inicio, a.periodo_fim, a.quantidade, a.unidade,
-                       a.estado, a.justificativa_pendencia, r.revisao, r.resultado_kg_co2e, r.vigente
-                FROM atividades_emissoras a LEFT JOIN registros_emissao r ON r.atividade_id = a.id
-                    AND r.revisao = (SELECT MAX(last_revision.revisao) FROM registros_emissao last_revision WHERE last_revision.atividade_id = a.id)
+        List<ActivityResponse> rows = jdbc.query(ACTIVITY_ROWS + """
                 WHERE a.id = ? AND a.organizacao_id = ? AND (? = TRUE OR a.membro_id = ?)
                 """, mapper(member, manager), id, organization, manager, member);
         if (rows.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "resource_not_found", "Recurso não encontrado");
@@ -305,13 +336,20 @@ public class CarbonActivityService {
     }
 
     private RowMapper<ActivityResponse> mapper(UUID member, boolean manager) {
-        return (rs, row) -> new ActivityResponse(rs.getObject("id", UUID.class), rs.getString("categoria"),
-                rs.getObject("periodo_inicio", LocalDate.class), rs.getObject("periodo_fim", LocalDate.class),
-                rs.getBigDecimal("quantidade"), rs.getString("unidade"), rs.getString("estado"),
-                rs.getString("justificativa_pendencia"), (Integer) rs.getObject("revisao"),
-                rs.getBigDecimal("resultado_kg_co2e"), rs.getBoolean("vigente"),
-                member.equals(rs.getObject("membro_id", UUID.class))
-                        && (manager ? "ENERGIA_ELETRICA" : "DESLOCAMENTO").equals(rs.getString("categoria")));
+        return (rs, row) -> {
+            String category = rs.getString("categoria");
+            boolean canReprocess = member.equals(rs.getObject("membro_id", UUID.class))
+                    && (manager ? "ENERGIA_ELETRICA" : "DESLOCAMENTO").equals(category);
+            var inputs = canReprocess ? new ActivityResponse.Inputs(rs.getString("regiao"), rs.getString("modalidade"),
+                    rs.getString("combustivel"), rs.getBigDecimal("distancia_ida_volta_km"),
+                    rs.getBigDecimal("dias_viagens"), rs.getBigDecimal("ocupacao")) : null;
+            return new ActivityResponse(rs.getObject("id", UUID.class), category,
+                    rs.getObject("periodo_inicio", LocalDate.class), rs.getObject("periodo_fim", LocalDate.class),
+                    rs.getBigDecimal("quantidade"), rs.getString("unidade"), rs.getString("estado"),
+                    rs.getString("justificativa_pendencia"), (Integer) rs.getObject("revisao"),
+                    rs.getBigDecimal("resultado_kg_co2e"), rs.getBoolean("vigente"), canReprocess, inputs,
+                    rs.getBoolean("sintetico"));
+        };
     }
 
     private void requireRole(Jwt jwt, MemberRole required) {
@@ -327,6 +365,33 @@ public class CarbonActivityService {
     }
 
     private static UUID claimUuid(Jwt jwt, String name) { return UUID.fromString(jwt.getClaimAsString(name)); }
+    private static String activityRegion(String value) {
+        String region = Transport.code(value);
+        if (region == null || region.length() > 160 || "*".equals(region)) {
+            throw invalid("Informe o código de uma região ou rede elétrica específica");
+        }
+        return region;
+    }
+
+    private static void validateTransport(String mode, String fuel) {
+        if (!Transport.isMode(mode)) throw invalid("Modalidade de transporte inválida");
+        if (fuel != null && (!Transport.isFuel(fuel) || Transport.isHumanPowered(mode))) {
+            throw invalid("Combustível ou fonte de propulsão incompatível com a modalidade");
+        }
+    }
+
+    private static BigDecimal commuteQuantity(BigDecimal roundTripDistance, BigDecimal days) {
+        BigDecimal quantity = roundTripDistance.multiply(days).setScale(6, RoundingMode.HALF_UP);
+        if (quantity.signum() == 0 || quantity.precision() > 20) {
+            throw invalid("A distância total está fora da precisão suportada");
+        }
+        return quantity;
+    }
+
+    private record CalculationInput(BigDecimal quantity, String unit, String region, String mode, String fuel,
+                                    BigDecimal occupancy, BigDecimal distance, BigDecimal days, LocalDate start,
+                                    LocalDate end) {}
+
     private static void validatePeriod(ActivityRequest request) {
         if (request.periodEnd().isBefore(request.periodStart())) throw invalid("Período final deve ser igual ou posterior ao inicial");
     }

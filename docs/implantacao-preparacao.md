@@ -1,6 +1,6 @@
 # Preparação de implantação — Acorde 2.0
 
-**Estado:** imagens Docker Web/API e stack isolado foram construídos e verificados localmente; nenhum provedor, domínio, TLS, backup operacional ou deploy externo foi aprovado/executado.
+**Estado:** a equipe informou que a Web está publicada na Vercel, a API no Render e o PostgreSQL no Neon, com deploy automático a partir de `main`. As instruções locais do Compose continuam disponíveis abaixo.
 
 ## Arquitetura preparada
 
@@ -20,6 +20,36 @@ Não use dados de produção em ferramentas locais nem reaproveite o volume loca
 Na validação local de 24/11/2026, um projeto Compose isolado aplicou migrations V1–V4, inicializou API/PostgreSQL saudáveis e serviu a Web no loopback; o proxy `/api/health` respondeu HTTP 200. O projeto de validação usou banco/volume próprio e senha/chave sintéticas. O build da Web exige contexto na raiz do repositório para incluir o token oficial `assets/branding/Acorde_Brand_Kit/tokens/acorde.css`.
 
 O APK Android compilado sem keystore usa assinatura debug e serve apenas para demonstração local. Para distribuição, configure `ACORDE_ANDROID_KEYSTORE_PATH`, `ACORDE_ANDROID_KEYSTORE_PASSWORD`, `ACORDE_ANDROID_KEY_ALIAS` e `ACORDE_ANDROID_KEY_PASSWORD` no ambiente seguro de release. Nenhuma chave foi criada ou versionada.
+
+## Diagnóstico de estimativas pendentes no Neon
+
+Quando o registro é salvo como `PENDENTE`, consulte a justificativa em **Histórico → Ver revisões**. Um deploy anterior à V5 pode ter o catálogo vazio. A V5 cria as duas regras operacionais de propulsão humana e mantém fatores anteriores como `LEGADO`, sujeitos a curadoria para uso futuro. O conteúdo da instância publicada deve ser conferido no Neon.
+
+No SQL Editor do Neon, selecione a branch e o banco configurados para a API no Render. A consulta abaixo lista a situação de cada fator.
+
+```sql
+SELECT categoria, escopo, unidade_atividade, unidade_resultado,
+       regiao, modalidade, combustivel, valido_desde, valido_ate, fonte, versao, status, sintetico
+FROM fatores_emissao
+ORDER BY categoria, regiao, valido_desde DESC;
+```
+
+- Confira se existe fator `APROVADO` para a rede elétrica ou modalidade, combustível aplicável, unidade e período completo. Consulte a [metodologia do catálogo](metodologia-carbono.md). `RASCUNHO`, `LEGADO` e `RETIRADO` não entram em novos cálculos. As fixtures `TESTE` entram somente no modo de demonstração habilitado.
+- Após a aprovação, abra **Histórico → Ver revisões** com a conta que criou o registro e clique em **Recalcular estimativa**. Se a justificativa pedir rede, modalidade, combustível ou ocupação, use **Corrigir dados**. A revisão original permanece no histórico e uma repetição do mesmo recálculo reaproveita o resultado.
+
+## Atualização no Render, Neon e Vercel
+
+Quando a revisão com a V5 chegar a `main`, o fluxo de deploy existente deve iniciar a API e aplicar `V5__managed_emission_factors.sql` via Flyway no banco já configurado. Mantenha o destino do Neon e as variáveis atuais, inclusive a chave JWT. A V5 adiciona colunas e índices, amplia as constraints de zero, preserva as linhas e mantém vínculos entre atividades, resultados e fatores. Aguarde a API saudável antes de usar a nova Web.
+
+| Variável adicional no Render | Valor e uso |
+|---|---|
+| `ACORDE_FACTOR_OPERATOR_MEMBER_IDS` | Opcional. UUIDs de vínculos de gestores curadores, separados por vírgula. Sem valor, a curadoria fica fechada e as consultas continuam funcionando. Use `memberId` de `GET /api/auth/me`. |
+| `ACORDE_ACADEMIC_DEMO_ENABLED` | Opcional, padrão `false`. Defina `true` para habilitar a demonstração. |
+| `ACORDE_ACADEMIC_DEMO_ORGANIZATION_IDS` | Obrigatória quando a demonstração estiver habilitada. UUIDs separados por vírgula, somente de organizações dedicadas a testes. Use `organizationId` de `GET /api/auth/me` enquanto autenticado na organização correspondente. |
+
+O uso ambiental com fatores já aprovados dispensa variáveis novas. Para importar ou aprovar pela primeira vez, configure somente a variável de curadoria. Para usar a demonstração, configure as duas variáveis acadêmicas no Render e reinicie pelo fluxo normal de deploy. A partida registra os fatores sintéticos de forma idempotente, sem criar nem trocar usuários, credenciais ou organizações. O teste de energia aceita `SIN` ou `BR-SP`. Para os exemplos motorizados, selecione a modalidade e deixe o combustível sem informação. A estimativa aparece no histórico como sintética e fica fora do total ambiental. A configuração `local-demo` continua reservada ao ambiente local.
+
+No banco alvo, confira a aplicação da V5 no `flyway_schema_history` e valide login, consulta do catálogo e recálculo de um registro autorizado. O deploy cria a estrutura automaticamente. O [procedimento de importação e aprovação](metodologia-carbono.md#carga-controlada) orienta a carga real pelo backend, com o Neon já conectado.
 
 ## Backup e recuperação — procedimento a validar no ambiente
 

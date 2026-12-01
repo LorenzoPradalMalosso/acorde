@@ -36,8 +36,18 @@ const _commuteModes = {
   'TREM': 'Trem',
   'CARRO': 'Carro',
   'MOTO': 'Moto',
-  'BICICLETA': 'Bicicleta',
+  'BICICLETA': 'Bicicleta sem motor',
   'A_PE': 'A pé',
+};
+
+const _commuteFuels = {
+  'GASOLINA': 'Gasolina',
+  'ETANOL': 'Etanol',
+  'DIESEL': 'Diesel',
+  'BIODIESEL': 'Biodiesel',
+  'GNV': 'GNV',
+  'ELETRICO': 'Eletricidade',
+  'HIDROGENIO': 'Hidrogênio',
 };
 
 const _months = [
@@ -100,6 +110,7 @@ extension _Screens on _AuthenticationScreenState {
     _changeView(() {
       _destination = destination;
       _commuteOpen = false;
+      _discardCommuteEdit();
       _selectedActionId = null;
       _error = null;
     });
@@ -112,6 +123,28 @@ extension _Screens on _AuthenticationScreenState {
         _periodStartController.text = today;
       }
       if (_periodEndController.text.isEmpty) _periodEndController.text = today;
+      _error = null;
+      _commuteOpen = true;
+    });
+  }
+
+  void _editCommute(
+    Map<String, dynamic> activity,
+    Map<String, dynamic> inputs,
+  ) {
+    _changeView(() {
+      _editingActivityId = activity['id'] as String;
+      final mode = inputs['mode'];
+      _mode = _commuteModes.containsKey(mode) ? mode as String : '';
+      final fuel = inputs['fuel'];
+      _fuel = _commuteFuels.containsKey(fuel) ? fuel as String : null;
+      _periodStartController.text = activity['periodStart'] as String;
+      _periodEndController.text = activity['periodEnd'] as String;
+      _regionController.text = inputs['region'] as String? ?? '';
+      _distanceController.text =
+          inputs['roundTripDistanceKm']?.toString() ?? '';
+      _daysController.text = inputs['commutingDays']?.toString() ?? '';
+      _occupancyController.text = inputs['occupancy']?.toString() ?? '';
       _error = null;
       _commuteOpen = true;
     });
@@ -139,7 +172,12 @@ extension _Screens on _AuthenticationScreenState {
     if (profile == null) return _loginScreen();
     if (profile['role'] == 'GESTOR') return _managerScreen(profile);
     if (_commuteOpen) {
-      return _detailScreen('Registrar deslocamento', _commuteForm());
+      return _detailScreen(
+        _editingActivityId == null
+            ? 'Registrar deslocamento'
+            : 'Corrigir deslocamento',
+        _commuteForm(),
+      );
     }
     final selected = _actions
         .where((item) => item['id'] == _selectedActionId)
@@ -431,6 +469,8 @@ extension _Screens on _AuthenticationScreenState {
                 Text(
                   latest == null
                       ? 'Consulte o estado dos seus registros.'
+                      : latest['synthetic'] == true
+                      ? 'Demonstração sintética · ${_period(latest)}'
                       : _period(latest),
                   style: TextStyle(color: _colors.onSecondaryContainer),
                 ),
@@ -551,6 +591,7 @@ extension _Screens on _AuthenticationScreenState {
 
   void _closeDetail() => _changeView(() {
     _commuteOpen = false;
+    _discardCommuteEdit();
     _selectedActionId = null;
     _error = null;
   });
@@ -581,7 +622,7 @@ extension _Screens on _AuthenticationScreenState {
     ),
     const SizedBox(height: 16),
     DropdownButtonFormField<String>(
-      initialValue: _mode,
+      initialValue: _mode.isEmpty ? null : _mode,
       isExpanded: true,
       decoration: const InputDecoration(
         labelText: 'Modalidade',
@@ -598,6 +639,32 @@ extension _Screens on _AuthenticationScreenState {
             },
     ),
     const SizedBox(height: 16),
+    if (_usesFuel) ...[
+      DropdownButtonFormField<String>(
+        initialValue: _fuel ?? '',
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Combustível ou propulsão',
+        ),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('Não informado')),
+          for (final fuel in _commuteFuels.entries)
+            DropdownMenuItem(value: fuel.key, child: Text(fuel.value)),
+        ],
+        onChanged: _busy
+            ? null
+            : (value) => _changeView(() => _fuel = value == '' ? null : value),
+      ),
+      const SizedBox(height: 16),
+    ],
+    if (_usesOccupancy) ...[
+      _commuteField(
+        _occupancyController,
+        'Ocupação com condutor',
+        hint: 'Ex.: 2',
+      ),
+      const SizedBox(height: 16),
+    ],
     _commuteField(
       _distanceController,
       'Distância de ida e volta (km)',
@@ -627,7 +694,7 @@ extension _Screens on _AuthenticationScreenState {
                 _heading('Cálculo automático', _theme.textTheme.titleMedium),
                 const SizedBox(height: 4),
                 const Text(
-                  'A estimativa depende de um fator compatível. Se o fator estiver indisponível, o registro fica pendente.',
+                  'A estimativa usa um fator compatível com a modalidade. Caminhada e bicicleta sem motor têm zero operacional direto. O ciclo de vida fica fora da estimativa.',
                 ),
               ],
             ),
@@ -638,7 +705,13 @@ extension _Screens on _AuthenticationScreenState {
     const SizedBox(height: 16),
     FilledButton(
       onPressed: _busy ? null : _submitCommute,
-      child: Text(_busy ? 'Enviando…' : 'Registrar'),
+      child: Text(
+        _busy
+            ? 'Enviando…'
+            : _editingActivityId == null
+            ? 'Registrar'
+            : 'Salvar e recalcular',
+      ),
     ),
   ];
 
@@ -731,6 +804,10 @@ extension _Screens on _AuthenticationScreenState {
                 _emissions(item['emissionsKgCo2e']),
                 style: _theme.textTheme.titleLarge,
               ),
+              if (item['synthetic'] == true)
+                const Text(
+                  'Demonstração sintética. Fora dos totais ambientais.',
+                ),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 10,
@@ -747,6 +824,12 @@ extension _Screens on _AuthenticationScreenState {
                   onPressed: _busy ? null : () => _reprocessActivity(item),
                   child: const Text('Recalcular estimativa'),
                 ),
+              if (item['canReprocess'] == true)
+                if (item['inputs'] case final Map<String, dynamic> inputs)
+                  TextButton(
+                    onPressed: _busy ? null : () => _editCommute(item, inputs),
+                    child: const Text('Corrigir dados'),
+                  ),
             ],
           ),
         ),

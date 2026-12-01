@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { errorMessage, jsonBody, readJson } from './api'
-import type { Activity, Request } from './api'
+import type { Activity, ActivityInputs, Request } from './api'
 import { Empty, Icon, Info, PageHeading, Status } from './ui'
 import { formatDate, formatNumber, sourceName, sources } from './format'
 import type { SourceFilter } from './format'
@@ -12,8 +12,56 @@ const commuteModes = {
   TREM: 'Trem',
   CARRO: 'Carro',
   MOTO: 'Moto',
-  BICICLETA: 'Bicicleta',
+  BICICLETA: 'Bicicleta sem motor',
   A_PE: 'A pé',
+}
+
+const fuels = {
+  GASOLINA: 'Gasolina', ETANOL: 'Etanol', DIESEL: 'Diesel', BIODIESEL: 'Biodiesel',
+  GNV: 'GNV', ELETRICO: 'Eletricidade', HIDROGENIO: 'Hidrogênio',
+}
+
+function TransportFields({ inputs }: { inputs?: ActivityInputs | null }) {
+  const [mode, setMode] = useState(inputs?.mode ?? '')
+  const motorized = mode !== '' && mode !== 'BICICLETA' && mode !== 'A_PE'
+  return <>
+    <label className="field">Modalidade *
+      <select name="mode" required value={mode} onChange={(event) => setMode(event.target.value)}>
+        <option value="" disabled>Selecione a modalidade</option>
+        {Object.entries(commuteModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>
+    {motorized && <label className="field">Combustível ou propulsão
+      <select name="fuel" defaultValue={inputs?.fuel ?? ''}>
+        <option value="">Não informado</option>
+        {Object.entries(fuels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>}
+    {(mode === 'CARRO' || mode === 'MOTO') && <label className="field">Ocupação com condutor
+      <input name="occupancy" type="number" min="1" step="0.0001" defaultValue={inputs?.occupancy ?? ''}/>
+    </label>}
+    <label className="field">Distância de ida e volta (km) *
+      <input name="distance" type="number" min="0.000001" step="0.000001" defaultValue={inputs?.roundTripDistanceKm ?? ''} required/>
+    </label>
+    <label className="field">Dias com deslocamento *
+      <input name="days" type="number" min="0.0001" step="0.0001" defaultValue={inputs?.commutingDays ?? ''} required/>
+    </label>
+  </>
+}
+
+function activityPayload(fields: FormData, commute: boolean) {
+  return {
+    periodStart: fields.get('periodStart'),
+    periodEnd: fields.get('periodEnd'),
+    region: String(fields.get('region')).trim(),
+    ...(commute ? {
+      mode: fields.get('mode'),
+      fuel: fields.get('fuel') || null,
+      occupancy: fields.get('occupancy') || null,
+      roundTripDistanceKm: fields.get('distance'),
+      commutingDays: fields.get('days'),
+    } : { consumptionKwh: fields.get('consumption') }),
+  }
 }
 
 export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
@@ -27,6 +75,7 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
   const [end, setEnd] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [formVersion, setFormVersion] = useState(0)
   const idempotencyKey = useRef<string | null>(null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -39,22 +88,16 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
       idempotencyKey.current ??= crypto.randomUUID()
       const activity = {
         idempotencyKey: idempotencyKey.current,
-        periodStart: start,
-        periodEnd: end,
-        region: String(fields.get('region')).trim(),
-        ...(commute ? {
-          mode: fields.get('mode'),
-          roundTripDistanceKm: fields.get('distance'),
-          commutingDays: fields.get('days'),
-        } : { consumptionKwh: fields.get('consumption') }),
+        ...activityPayload(fields, commute),
       }
       const path = commute ? '/carbon/activities/commutes' : '/carbon/activities/energy'
       const record = await readJson<Activity>(await request(path, jsonBody('POST', activity)))
       const message = record.emissionsKgCo2e === null
         ? `Registro salvo com cálculo pendente. ${record.justification ?? ''}`.trim()
-        : `${commute ? 'Deslocamento' : 'Consumo'} registrado. Estimativa: ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
+        : `${record.synthetic ? 'Estimativa sintética de demonstração' : 'Estimativa registrada'} — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
       idempotencyKey.current = null
       form.reset()
+      setFormVersion((version) => version + 1)
       setStart('')
       setEnd('')
       onCreated(message)
@@ -75,19 +118,10 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
       <form className="panel data-form" onSubmit={(event) => void submit(event)} onChange={() => { idempotencyKey.current = null }}>
         <div className="form-title"><span className="metric-icon"><Icon name={commute ? 'car' : 'energy'}/></span><div><h2>Novo registro</h2><p className="muted">Campos com * são obrigatórios.</p></div></div>
         <fieldset className="form-grid" disabled={busy}>
-          {commute ? <>
-            <label className="field">Modalidade *
-              <select name="mode" required defaultValue="">
-                <option value="" disabled>Selecione a modalidade</option>
-                {Object.entries(commuteModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label className="field">Distância de ida e volta (km) *<input name="distance" type="number" min="0.000001" step="any" required placeholder="Ex.: 20"/></label>
-            <label className="field">Dias com deslocamento *<input name="days" type="number" min="0.0001" step="any" required placeholder="Ex.: 5"/></label>
-          </> : <label className="field">Consumo (kWh) *<input name="consumption" type="number" min="0.000001" step="any" required placeholder="Ex.: 1250,5"/></label>}
-          <label className="field">{commute ? 'Região' : 'Região/rede elétrica'} *<input name="region" required maxLength={160} placeholder="Ex.: BR-SP"/></label>
-          <label className="field">Início do período *<input type="date" required value={start} onChange={(event) => setStart(event.target.value)} max={end || undefined}/></label>
-          <label className="field">Fim do período *<input type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || undefined}/></label>
+          {commute ? <TransportFields key={formVersion}/> : <label className="field">Consumo (kWh) *<input name="consumption" type="number" min="0.000001" step="0.000001" required placeholder="Ex.: 1250,5"/></label>}
+          <label className="field">{commute ? 'Região' : 'Rede elétrica'} *<input name="region" required maxLength={160} placeholder={commute ? 'Ex.: BR-SP' : 'Ex.: SIN'}/></label>
+          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => setStart(event.target.value)} max={end || undefined}/></label>
+          <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || undefined}/></label>
         </fieldset>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="form-actions"><button className="primary-button" disabled={busy}>{busy ? 'Salvando…' : 'Salvar registro'}</button></div>
@@ -96,8 +130,8 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
         <span className="metric-icon"><Icon name="info"/></span>
         <h2>Cálculo automático</h2>
         <p>{commute
-          ? 'A API multiplica a distância de ida e volta pelos dias informados e usa um fator compatível.'
-          : 'A API busca um fator compatível com unidade, região, fonte e período.'}</p>
+          ? 'A estimativa usa a modalidade e, quando aplicável, o combustível e a ocupação. Caminhada e bicicleta sem motor têm zero operacional direto.'
+          : 'Informe a rede que forneceu a eletricidade. Um fator precisa cobrir todo o período do consumo.'}</p>
         <div className="calc-equation">E = Q × FE</div>
         <p>Sem fator compatível, o registro permanece pendente.</p>
       </aside>
@@ -152,7 +186,8 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
             <td>{formatDate(item.periodStart)} a {formatDate(item.periodEnd)}</td>
             <td>{formatNumber(item.quantity)} {item.unit}</td>
             <td><Status state={item.state}/></td>
-            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}</td>
+            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}
+              {item.synthetic && <div className="muted">Demonstração sintética</div>}</td>
             <td><button className="link-button" onClick={() => setSelected(item)}>Ver revisões</button></td>
           </tr>)}</tbody>
         </table>
@@ -183,6 +218,20 @@ type Calculation = {
   state: string
   current: boolean
   justification: string | null
+  mode?: string
+  fuel?: string
+  occupancy?: number
+  factorQuantity?: number | null
+  factorValidFrom?: string
+  factorValidTo?: string
+  factorSourceUrl?: string
+  factorSourceReference?: string
+  factorBoundary?: string
+  factorGases?: string
+  factorMethod?: string
+  synthetic?: boolean
+  roundTripDistanceKm?: number
+  commutingDays?: number
 }
 
 function CalculationDialog({ request, activity, onClose, onReprocessed }: {
@@ -194,6 +243,8 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
   const [reprocessError, setReprocessError] = useState<string | null>(null)
   const [reprocessing, setReprocessing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const commute = activity.category === 'DESLOCAMENTO'
 
   useEffect(() => { dialog.current?.showModal() }, [])
 
@@ -208,16 +259,21 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
     return () => controller.abort()
   }, [activity.id, activity.revision, request])
 
-  async function reprocess() {
+  async function updateActivity(fields?: FormData) {
     setReprocessing(true)
     setReprocessError(null)
     setNotice(null)
     try {
-      const updated = await readJson<Activity>(await request(`/carbon/activities/${activity.id}/reprocess`, { method: 'POST' }))
+      const path = `/carbon/activities/${activity.id}`
+      const response = fields
+        ? await request(path, jsonBody('PUT', activityPayload(fields, commute)))
+        : await request(path + '/reprocess', { method: 'POST' })
+      const updated = await readJson<Activity>(response)
       onReprocessed(updated)
+      setEditing(false)
       setNotice(updated.emissionsKgCo2e === null
         ? updated.justification ?? 'O cálculo continua pendente.'
-        : `Estimativa atualizada: ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
+        : `${updated.synthetic ? 'Estimativa sintética de demonstração' : 'Estimativa atualizada'} — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
     } catch (reason) {
       setReprocessError(errorMessage(reason))
     } finally {
@@ -232,9 +288,31 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
       <div><h2 id="calculation-title">Revisões do cálculo</h2><p className="muted">{sourceName(activity.category)} · {formatDate(activity.periodStart)} a {formatDate(activity.periodEnd)}</p></div>
       <button className="secondary-button" disabled={reprocessing}>Fechar</button>
     </form>
-    {activity.canReprocess && activity.state === 'PENDENTE' && <button className="primary-button" disabled={reprocessing} onClick={() => void reprocess()}>
-      {reprocessing ? 'Recalculando…' : 'Recalcular estimativa'}
-    </button>}
+    {activity.canReprocess && !editing && <div className="form-actions">
+      {activity.inputs && <button className="secondary-button" disabled={reprocessing} onClick={() => {
+        setReprocessError(null)
+        setEditing(true)
+      }}>Corrigir dados</button>}
+      {activity.state === 'PENDENTE' && <button className="primary-button" disabled={reprocessing} onClick={() => void updateActivity()}>
+        {reprocessing ? 'Recalculando…' : 'Recalcular estimativa'}
+      </button>}
+    </div>}
+    {editing && activity.inputs && <form className="data-form" onSubmit={(event) => {
+      event.preventDefault()
+      void updateActivity(new FormData(event.currentTarget))
+    }}>
+      <fieldset className="form-grid" disabled={reprocessing}>
+        {commute ? <TransportFields inputs={activity.inputs}/> :
+          <label className="field">Consumo (kWh)<input name="consumption" type="number" min="0.000001" step="0.000001" defaultValue={activity.quantity} required/></label>}
+        <label className="field">{commute ? 'Região' : 'Rede elétrica'}<input name="region" maxLength={160} defaultValue={activity.inputs.region ?? ''} required/></label>
+        <label className="field">Início do período<input name="periodStart" type="date" defaultValue={activity.periodStart} required/></label>
+        <label className="field">Fim do período<input name="periodEnd" type="date" defaultValue={activity.periodEnd} required/></label>
+      </fieldset>
+      <div className="form-actions">
+        <button type="button" className="secondary-button" disabled={reprocessing} onClick={() => setEditing(false)}>Cancelar</button>
+        <button className="primary-button" disabled={reprocessing}>{reprocessing ? 'Salvando…' : 'Salvar e recalcular'}</button>
+      </div>
+    </form>}
     {notice && <p role="status">{notice}</p>}
     {reprocessError && <p className="form-error" role="alert">{reprocessError}</p>}
     {error ? <p className="form-error" role="alert">{error}</p> : revisions === null
@@ -242,11 +320,20 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
       : revisions.length === 0 ? <p>{activity.justification ?? 'Nenhuma revisão disponível.'}</p>
       : revisions.map((revision) => <section className="revision-card" key={revision.revision}>
         <div className="card-heading"><h3>Revisão {revision.revision}{revision.current ? ' · vigente' : ''}</h3><Status state={revision.state}/></div>
+        {revision.synthetic && <p className="muted">Demonstração acadêmica com fator sintético. Fora dos totais ambientais.</p>}
         {revision.emissionsKgCo2e !== null && <p><strong>{formatNumber(revision.emissionsKgCo2e)} kg CO₂e</strong></p>}
         {revision.factorId && <dl className="detail-list">
           <dt>Fator</dt><dd>{revision.factorValue === null ? '—' : formatNumber(revision.factorValue)} kg CO₂e / {revision.factorActivityUnit}</dd>
           <dt>Fonte e versão</dt><dd>{revision.factorSource} · {revision.factorVersion}</dd>
           <dt>Escopo e região</dt><dd>{revision.factorScope?.replace('_', ' ')} · {revision.factorRegion}</dd>
+          {revision.factorQuantity != null && <><dt>Quantidade aplicada</dt><dd>{Number(revision.factorQuantity).toLocaleString('pt-BR', { maximumFractionDigits: 12 })} {revision.factorActivityUnit}</dd></>}
+          {revision.mode && <><dt>Modalidade</dt><dd>{commuteModes[revision.mode as keyof typeof commuteModes] ?? revision.mode}{revision.fuel && ` · ${fuels[revision.fuel as keyof typeof fuels] ?? revision.fuel}`}{revision.occupancy && ` · ${formatNumber(revision.occupancy)} ocupantes`}</dd></>}
+          {revision.roundTripDistanceKm != null && revision.commutingDays != null &&
+            <><dt>Distância e dias</dt><dd>{formatNumber(revision.roundTripDistanceKm)} km de ida e volta × {formatNumber(revision.commutingDays)} dias</dd></>}
+          {revision.factorValidFrom && <><dt>Validade do fator</dt><dd>{formatDate(revision.factorValidFrom)} a {revision.factorValidTo ? formatDate(revision.factorValidTo) : 'sem fim definido'}</dd></>}
+          {revision.factorMethod && <><dt>Método e cobertura</dt><dd>{revision.factorMethod} · {revision.factorGases}
+            {revision.factorBoundary === 'OPERACIONAL_DIRETA' && ' · Somente propulsão, sem ciclo de vida'}</dd></>}
+          {revision.factorSourceUrl && <><dt>Referência</dt><dd><a href={revision.factorSourceUrl} target="_blank" rel="noreferrer">{revision.factorSourceReference ?? 'Abrir fonte'}</a></dd></>}
           {revision.factorAssumptions && <><dt>Premissas</dt><dd>{revision.factorAssumptions}</dd></>}
         </dl>}
         {revision.justification && <p className="muted">{revision.justification}</p>}
@@ -266,12 +353,30 @@ type Factor = {
   valido_ate: string | null
   regiao: string
   premissas: string
+  categoria: string
+  modalidade?: string
+  combustivel?: string
+  metodo?: string
+  gases?: string
+  fonte_url?: string
+  referencia_fonte?: string
+  sintetico?: boolean
 }
 
 export function FactorsPage({ request }: { request: Request }) {
   const [factors, setFactors] = useState<Factor[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [canManage, setCanManage] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void request('/factors/manage/access', { signal: controller.signal })
+      .then(readJson<{ canManage: boolean }>)
+      .then((access) => { if (!controller.signal.aborted) setCanManage(access.canManage) })
+      .catch(() => { if (!controller.signal.aborted) setCanManage(false) })
+    return () => controller.abort()
+  }, [request])
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -301,7 +406,7 @@ export function FactorsPage({ request }: { request: Request }) {
           <label htmlFor="factor-category">Fonte</label>
           <select id="factor-category" name="category">{sources.map((item) => <option key={item.category} value={item.category}>{item.name}</option>)}</select>
         </div>
-        <label className="field">Região<input name="region" required maxLength={160} placeholder="Ex.: BR-SP"/></label>
+        <label className="field">Rede ou região<input name="region" required maxLength={160} placeholder="Ex.: SIN ou BR-SP"/></label>
         <label className="field">Data<input name="date" type="date" required/></label>
         <button className="primary-button">{busy ? 'Consultando…' : 'Consultar fatores'}</button>
       </fieldset>
@@ -310,12 +415,149 @@ export function FactorsPage({ request }: { request: Request }) {
     {factors?.length === 0 && <div className="panel"><Empty icon="layers" title="Nenhum fator encontrado">Confira a fonte, a região e a data da consulta.</Empty></div>}
     {factors?.map((factor) => <article className="panel factor-card" key={factor.id}>
       <div className="card-heading"><h2>{factor.fonte}</h2><span className="status">Versão {factor.versao}</span></div>
-      <dl className="detail-list">
-        <dt>Valor</dt><dd>{formatNumber(factor.valor)} {factor.unidade_resultado} / {factor.unidade_atividade}</dd>
-        <dt>Escopo e região</dt><dd>{factor.escopo.replace('_', ' ')} · {factor.regiao === '*' ? 'Todas as regiões' : factor.regiao}</dd>
-        <dt>Validade</dt><dd>{formatDate(factor.valido_desde)} a {factor.valido_ate ? formatDate(factor.valido_ate) : 'sem fim definido'}</dd>
-        <dt>Premissas</dt><dd>{factor.premissas}</dd>
-      </dl>
+      <FactorDetails factor={factor}/>
     </article>)}
+    {canManage && <FactorCatalogAdmin request={request}/>}
   </>
+}
+
+function FactorDetails({ factor }: { factor: Factor }) {
+  return <dl className="detail-list">
+    <dt>Valor</dt><dd>{Number(factor.valor).toLocaleString('pt-BR', { maximumFractionDigits: 10 })} {factor.unidade_resultado} / {factor.unidade_atividade}
+      {factor.sintetico && ' · Demonstração sintética'}</dd>
+    <dt>Aplicação</dt><dd>{sourceName(factor.categoria)} · {factor.escopo.replace('_', ' ')} · {factor.regiao === '*' ? 'Todas as regiões' : factor.regiao}
+      {factor.modalidade && ` · ${commuteModes[factor.modalidade as keyof typeof commuteModes] ?? factor.modalidade}`}
+      {factor.combustivel && ` · ${fuels[factor.combustivel as keyof typeof fuels] ?? factor.combustivel}`}</dd>
+    <dt>Validade</dt><dd>{formatDate(factor.valido_desde)} a {factor.valido_ate ? formatDate(factor.valido_ate) : 'sem fim definido'}</dd>
+    {factor.metodo && <><dt>Método e cobertura</dt><dd>{factor.metodo} · {factor.gases}</dd></>}
+    {factor.fonte_url && <><dt>Referência</dt><dd><a href={factor.fonte_url} target="_blank" rel="noreferrer">{factor.referencia_fonte ?? 'Abrir fonte'}</a></dd></>}
+    <dt>Premissas</dt><dd>{factor.premissas}</dd>
+  </dl>
+}
+
+type ManagedFactor = Factor & {
+  status: string
+  lote: string | null
+  regra_operacional: boolean
+  referencia_aprovacao: string | null
+  motivo_retirada: string | null
+}
+
+function FactorCatalogAdmin({ request }: { request: Request }) {
+  const [filter, setFilter] = useState('RASCUNHO')
+  const [offset, setOffset] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const [page, setPage] = useState<{ factors: ManagedFactor[]; hasMore: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const query = new URLSearchParams({ offset: String(offset) })
+    if (filter) query.set('status', filter)
+    void request('/factors/manage?' + query, { signal: controller.signal })
+      .then(readJson<{ factors: ManagedFactor[]; hasMore: boolean }>)
+      .then((result) => { if (!controller.signal.aborted) setPage(result) })
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
+    return () => controller.abort()
+  }, [request, filter, offset, revision])
+
+  async function run(action: () => Promise<string>) {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      setNotice(await action())
+      setPage(null)
+      setRevision((current) => current + 1)
+    } catch (reason) {
+      setError(reason instanceof SyntaxError ? 'O arquivo precisa conter um manifesto JSON válido.' : errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const file = new FormData(form).get('manifest')
+    if (!(file instanceof File) || file.size === 0 || file.size > 3 * 1024 * 1024) {
+      setError('Selecione um manifesto JSON de até 3 MB.')
+      return
+    }
+    void run(async () => {
+      const body = await file.text()
+      JSON.parse(body)
+      const response = await request('/factors/manage/imports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+      const result = await readJson<{ inserted: number; unchanged: number }>(response)
+      form.reset()
+      setFilter('RASCUNHO')
+      setOffset(0)
+      return `${result.inserted} rascunhos importados. ${result.unchanged} fatores já cadastrados.`
+    })
+  }
+
+  function decide(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')
+    if (action !== 'approve' && action !== 'retire') return
+    const reference = String(new FormData(form).get('reference')).trim()
+    void run(async () => {
+      const response = await request(`/factors/manage/${id}/${action}`, jsonBody('POST', { reference }))
+      if (!response.ok) await readJson(response)
+      form.reset()
+      setOffset(0)
+      return action === 'approve' ? 'Fator aprovado e disponível para cálculo.' : 'Fator retirado do catálogo ativo.'
+    })
+  }
+
+  return <section aria-labelledby="catalog-admin-title" className="panel factor-card">
+    <h2 id="catalog-admin-title">Curadoria do catálogo</h2>
+    <form className="data-form" onSubmit={upload}>
+      <fieldset className="form-grid" disabled={busy}>
+        <label className="field">Manifesto de fatores<input type="file" name="manifest" accept=".json,application/json" required/></label>
+        <button className="primary-button">Importar rascunhos</button>
+      </fieldset>
+    </form>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    <label className="field">Situação do fator
+      <select value={filter} disabled={busy} onChange={(event) => {
+        setFilter(event.target.value)
+        setOffset(0)
+        setPage(null)
+        setError(null)
+      }}>
+        <option value="">Todos</option>
+        <option value="RASCUNHO">Rascunhos</option>
+        <option value="APROVADO">Aprovados</option>
+        <option value="RETIRADO">Retirados</option>
+        <option value="LEGADO">Legados</option>
+      </select>
+    </label>
+    {page?.factors.length === 0 && <p>Nenhum fator nesta situação.</p>}
+    {page?.factors.map((factor) => <article key={factor.id} className="revision-card">
+      <div className="card-heading"><h3>{factor.fonte} · {factor.versao}</h3><Status state={factor.status}/></div>
+      <FactorDetails factor={factor}/>
+      {factor.lote && <p className="muted">Lote {factor.lote}</p>}
+      {factor.referencia_aprovacao && <p>Aprovação registrada em {factor.referencia_aprovacao}</p>}
+      {factor.motivo_retirada && <p>Motivo da retirada — {factor.motivo_retirada}</p>}
+      {!factor.regra_operacional && (factor.status === 'RASCUNHO' || factor.status === 'APROVADO') &&
+        <form onSubmit={(event) => decide(event, factor.id)}>
+          <label className="field">{factor.status === 'RASCUNHO' ? 'Referência de aprovação ou motivo de retirada' : 'Motivo de retirada'}
+            <input name="reference" required maxLength={250} disabled={busy}/>
+          </label>
+          <div className="form-actions">
+            <button className="secondary-button" value="retire" disabled={busy}>Retirar fator</button>
+            {factor.status === 'RASCUNHO' && <button className="primary-button" value="approve" disabled={busy}>Aprovar e publicar fator</button>}
+          </div>
+        </form>}
+    </article>)}
+    {page && (offset > 0 || page.hasMore) && <div className="form-actions">
+      <button className="secondary-button" disabled={offset === 0 || busy} onClick={() => { setPage(null); setOffset(offset - 50) }}>Página anterior</button>
+      <button className="secondary-button" disabled={!page.hasMore || busy} onClick={() => { setPage(null); setOffset(offset + 50) }}>Próxima página</button>
+    </div>}
+  </section>
 }

@@ -72,7 +72,8 @@ public class DemoDataInitializer implements ApplicationRunner {
     }
 
     private void seedSyntheticFactorsIfCatalogEmpty() {
-        Long factorCount = jdbc.queryForObject("SELECT COUNT(*) FROM fatores_emissao", Long.class);
+        Long factorCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM fatores_emissao WHERE NOT regra_operacional AND status <> 'LEGADO'", Long.class);
         if (factorCount == null || factorCount > 0) return;
 
         String source = "SINTÉTICO — demonstração local; não representa fator ambiental real";
@@ -81,15 +82,17 @@ public class DemoDataInitializer implements ApplicationRunner {
         LocalDate validTo = LocalDate.of(2030, 12, 31);
         jdbc.update("""
                 INSERT INTO fatores_emissao(id, categoria, escopo, valor, unidade_atividade, unidade_resultado,
-                    fonte, versao, valido_desde, valido_ate, regiao, premissas)
+                    fonte, versao, valido_desde, valido_ate, regiao, premissas, status, limite, lote, sintetico)
                 VALUES (?, 'ENERGIA_ELETRICA', 'ESCOPO_2', 0.1000000000, 'kWh', 'kg CO2e', ?,
-                    'TESTE-LOCAL-1', ?, ?, 'BR-SP', ?)
+                    'TESTE-LOCAL-2', ?, ?, 'BR-SP', ?, 'TESTE', 'GERACAO_REDE', 'LOCAL-DEMO', TRUE)
+                ON CONFLICT (id) DO NOTHING
                 """, UUID.fromString("f0000000-0000-0000-0000-000000000001"), source, validFrom, validTo, assumptions);
         jdbc.update("""
                 INSERT INTO fatores_emissao(id, categoria, escopo, valor, unidade_atividade, unidade_resultado,
-                    fonte, versao, valido_desde, valido_ate, regiao, premissas)
+                    fonte, versao, valido_desde, valido_ate, regiao, premissas, status, limite, modalidade, lote, sintetico)
                 VALUES (?, 'DESLOCAMENTO', 'ESCOPO_3', 0.0500000000, 'passageiro-km', 'kg CO2e', ?,
-                    'TESTE-LOCAL-1', ?, ?, 'BR-SP', ?)
+                    'TESTE-LOCAL-2', ?, ?, 'BR-SP', ?, 'TESTE', 'OPERACAO_TRANSPORTE', 'ONIBUS', 'LOCAL-DEMO', TRUE)
+                ON CONFLICT (id) DO NOTHING
                 """, UUID.fromString("f0000000-0000-0000-0000-000000000002"), source, validFrom, validTo, assumptions);
     }
 

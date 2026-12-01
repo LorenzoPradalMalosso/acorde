@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "batch": "MCTI-SIN-2023-ANUAL-2024-02-22",
+  "factors": [
+    {
+      "id": "d275c0a4-c875-4a12-905c-58a1a0162460",
+      "category": "ENERGIA_ELETRICA",
+      "region": "SIN",
+      "unit": "kWh",
+      "value": "0.0385",
+      "validFrom": "2023-01-01",
+      "validTo": "2023-12-31",
+      "source": "MCTI / SIRENE — fator médio anual de geração do SIN",
+      "sourceUrl": "https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/noticias/2024/02/fator-de-emissao-de-co2-na-geracao-de-energia-eletrica-no-brasil-em-2023-e-o-menor-em-12-anos",
+      "sourceReference": "Publicação oficial de 22/02/2024, parágrafo do fator médio anual de 2023",
+      "version": "2023-ANO-PUBLICACAO-2024-02-22",
+      "gases": "CO₂ da geração",
+      "method": "LOCATION_BASED",
+      "assumptions": "Média anual de geração do SIN publicada como 0,0385 t CO₂/MWh, numericamente igual a 0,0385 kg CO₂/kWh. CO₂ tem GWP 1. A estimativa cobre somente o CO₂ da geração, com granularidade anual. A aplicabilidade ao consumo e a opção pela média anual aguardam aprovação metodológica."
+    }
+  ]
+}

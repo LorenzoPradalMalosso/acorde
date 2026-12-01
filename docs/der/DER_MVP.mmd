@@ -64,6 +64,7 @@ erDiagram
         numeric distancia_ida_volta_km
         numeric dias_viagens
         numeric ocupacao
+        varchar combustivel
     }
     FATORES_EMISSAO {
         uuid id PK
@@ -78,12 +79,31 @@ erDiagram
         date valido_ate
         varchar regiao
         text premissas
+        varchar modalidade
+        varchar combustivel
+        varchar limite
+        varchar gases
+        varchar metodo
+        varchar fonte_url
+        varchar referencia_fonte
+        varchar lote
+        varchar status
+        uuid importado_por FK
+        uuid aprovado_por FK
+        uuid retirado_por FK
+        boolean sintetico
     }
     REGISTROS_EMISSAO {
         uuid id PK
         uuid atividade_id FK
         uuid fator_id FK
         numeric quantidade_aplicada
+        numeric quantidade_fator_aplicada
+        varchar modalidade_aplicada
+        varchar combustivel_aplicado
+        numeric ocupacao_aplicada
+        numeric distancia_ida_volta_aplicada
+        numeric dias_viagens_aplicados
         numeric fator_aplicado
         varchar fator_fonte_aplicada
         varchar fator_versao_aplicada
