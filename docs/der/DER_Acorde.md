@@ -1,6 +1,6 @@
 # Acorde 2.0 — Modelo Entidade–Relacionamento (DER)
 
-> **Versão do sistema: 2.0.** Organizações/usuários/sessões estão em V2; fatores/atividades/cálculos em V3; metas/ações em `V4__goals_and_reduction_actions.sql`. As migrations e APIs passaram testes de integração em PostgreSQL 17 temporário. D-012 e a validação acadêmica do método seguem provisórias/pendentes; não há fatores reais aprovados.
+> **Versão do sistema: 2.0.** V2 cobre organizações, usuários e sessões. V3 cria fatores, atividades e cálculos. V4 cria metas e ações. V5 acrescenta a curadoria por modalidade, combustível e validade, os metadados de aprovação e os novos campos da revisão de cálculo. A validação acadêmica do método e a aprovação de fatores reais seguem pendentes em P-003.
 >
 > **Stack preservada:** Java + Spring Boot, PostgreSQL, Web React e Mobile Flutter. O modelo reutiliza `organizacoes`, `usuarios` e `membros` do DER anterior; substitui tarefas/tags/impactos como núcleo por atividades emissoras, fatores e registros de emissão.
 
@@ -74,6 +74,7 @@ erDiagram
         numeric distancia_ida_volta_km
         numeric dias_viagens
         numeric ocupacao
+        varchar combustivel
     }
     FATORES_EMISSAO {
         uuid id PK
@@ -88,12 +89,31 @@ erDiagram
         date valido_ate
         varchar regiao
         text premissas
+        varchar modalidade
+        varchar combustivel
+        varchar limite
+        varchar gases
+        varchar metodo
+        varchar fonte_url
+        varchar referencia_fonte
+        varchar lote
+        varchar status
+        uuid importado_por FK
+        uuid aprovado_por FK
+        uuid retirado_por FK
+        boolean sintetico
     }
     REGISTROS_EMISSAO {
         uuid id PK
         uuid atividade_id FK
         uuid fator_id FK
         numeric quantidade_aplicada
+        numeric quantidade_fator_aplicada
+        varchar modalidade_aplicada
+        varchar combustivel_aplicado
+        numeric ocupacao_aplicada
+        numeric distancia_ida_volta_aplicada
+        numeric dias_viagens_aplicados
         numeric fator_aplicado
         varchar fator_fonte_aplicada
         varchar fator_versao_aplicada
@@ -147,9 +167,9 @@ erDiagram
 | `membros` | Vínculo usuário/organização e papel (`GESTOR`, `COLABORADOR`); `UNIQUE(organizacao_id, usuario_id)` |
 | `atividades_emissoras` | Registro por fonte e período, pertencente a uma organização e informante; estado pode ser pendente por falta de dados/fator |
 | `dados_energia` | Consumo de energia em kWh e região/rede necessária à seleção do fator |
-| `dados_deslocamento` | Modalidade, região, distância de ida/volta, dias/viagens e ocupação quando pertinente; não requer GPS |
-| `fatores_emissao` | Fator imutável/versionado com categoria, escopo, valor, unidade, fonte, versão, validade, região e premissas |
-| `registros_emissao` | Uma revisão de cálculo; guarda fator/quantidade usados, resultado, estado e vigência |
+| `dados_deslocamento` | Modalidade, região, distância de ida/volta, dias/viagens, combustível e ocupação quando pertinentes |
+| `fatores_emissao` | Valor, categoria, escopo, unidade, fonte/referência, versão, validade, rede/região, modalidade, combustível, gases, método e fronteira. A curadoria registra situação, lote e vínculos dos operadores. |
+| `registros_emissao` | Revisão com fator, estado e vigência. Contém a quantidade original e a aplicada ao fator, modalidade, combustível, ocupação, distância, dias, período e resultado. Campos novos ficam nulos em revisões legadas. |
 | `metas_carbono` | Objetivo organizacional com base temporal, valor-base, redução-alvo e prazo |
 | `acoes_reducao` | Trabalho de redução ligado a meta, com responsável, prazo e estado; não equivale a emissão evitada |
 
@@ -166,17 +186,17 @@ erDiagram
 1. UUID como chaves; `TIMESTAMPTZ` para auditoria; `DATE` para períodos e prazos; `NUMERIC/DECIMAL` para quantidades, fatores e resultados.
 2. Incluir `CHECK` para períodos coerentes, quantidades não negativas, reduções percentuais e domínios de estado/unidade conforme as regras aprovadas.
 3. Garantir referências entre membro, atividade, fator, meta e organização. V3 aplica FK composta entre organização/membro e organização/atividade, além de validação por token no Service.
-4. O fator deve preservar fonte, versão, unidade, escopo, validade, região e premissas. Uma correção publica nova versão; não altera o histórico de cálculos.
-5. Cálculo: `E = Q × FE`; aceitar somente unidade/categoria/período/região compatíveis. Guardar dados efetivamente usados.
+4. A V5 protege o conteúdo da versão e a referência de aprovação contra alteração. Importação grava rascunho. Aprovação e retirada mantêm vínculo e data. Uma correção publica nova versão.
+5. Cálculo `E = Q × FE` exige unidade, categoria, escopo, período, região e dimensões compatíveis. O domínio permite fator não negativo, incluindo zero operacional direto para propulsão humana.
 6. Registro sem fator compatível ou sem dados suficientes fica pendente e não entra no total. Ausência não é emissão zero.
-7. Uma revisão válida vigente por atividade entra nas agregações; as anteriores permanecem consultáveis, sem duplicar totais. V3 aplica índice único parcial em PostgreSQL.
+7. O índice parcial garante uma revisão válida vigente por atividade. O dashboard inclui as vigentes ambientais e o histórico retém as anteriores e as sintéticas.
 8. Reenvio com a mesma chave de idempotência não cria outra atividade. D-009 limita a proteção a reenvio; duplicidade intencional e caronas sem chave comum seguem pendentes.
 9. Exibir emissões monitoradas com cobertura/fonte/período. Não caracterizar soma das fontes selecionadas como inventário completo.
 10. Redução percentual: `(base - atual) / base × 100`, apenas se `base > 0` e os períodos forem comparáveis. Base inválida/zero significa percentual indefinido; valores negativos indicam aumento.
 11. Conclusão de ação é progresso operacional e não gera automaticamente crédito, emissão evitada ou redução medida.
 12. Minimizar dados pessoais; não coletar endereço ou localização precisa sem necessidade validada.
 
-## 4. Pendências restantes após V4
+## 4. Pendências restantes após V5
 
 - Confirmar organização piloto e fontes do MVP.
 - Selecionar e validar fontes/fatores reais, regiões e premissas; não há fator real no catálogo atual.

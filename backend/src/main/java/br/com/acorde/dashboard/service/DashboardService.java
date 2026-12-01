@@ -29,7 +29,9 @@ public class DashboardService {
                            SUM(r.resultado_kg_co2e) FILTER (WHERE r.vigente = TRUE AND r.estado = 'VALIDA') AS emissao
                     FROM atividades_emissoras a
                     LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE
+                    LEFT JOIN fatores_emissao f ON f.id = r.fator_id
                     WHERE a.organizacao_id = ?
+                      AND NOT COALESCE(f.sintetico, FALSE)
                       AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
                       AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
                     GROUP BY a.categoria
@@ -51,7 +53,9 @@ public class DashboardService {
                        SUM(r.resultado_kg_co2e) FILTER (WHERE r.vigente = TRUE AND r.estado = 'VALIDA') AS emissao
                 FROM atividades_emissoras a
                 LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE
+                LEFT JOIN fatores_emissao f ON f.id = r.fator_id
                 WHERE a.organizacao_id = ?
+                  AND NOT COALESCE(f.sintetico, FALSE)
                   AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
                   AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
                 GROUP BY a.periodo_inicio, a.periodo_fim
@@ -76,7 +80,6 @@ public class DashboardService {
         return new DashboardSummary(from, to, activityCount, pendingCount,
                 hasValidCalculation ? emissions : null,
                 List.copyOf(sources), List.copyOf(periods),
-                "Total parcial das fontes monitoradas; registros pendentes não são tratados como emissão zero. "
-                        + "A cobertura não representa inventário corporativo completo.");
+                "Total parcial das fontes monitoradas. O painel exclui estimativas sintéticas de demonstração.");
     }
 }

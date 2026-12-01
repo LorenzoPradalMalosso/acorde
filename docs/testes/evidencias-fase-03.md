@@ -37,3 +37,11 @@ Cobertura acrescentada: energia pendente sem fator, fatores sintéticos com resu
 - A matriz RBAC ampla de negócio continua pendente em P-004. PUT e reprocessamento foram restringidos ao autor e ao papel atual da fonte como salvaguarda provisória; não se habilitou reprocessamento por terceiros.
 - A chave de idempotência protege reenvio acidental com a mesma chave. Não deduplica submissões com chaves diferentes, pessoas diferentes ou caronas; o limite está documentado em D-009.
 - A ferramenta de integração executada foi PostgreSQL 17 local temporário. Esta evidência não comprova a imagem Docker Compose nem o fluxo no navegador.
+
+## Revisão V5 em 01/12/2026
+
+- `mvnw.cmd verify` gerou o JAR e passou 33 testes, sendo 5 unitários e 28 de integração em PostgreSQL 18.6 isolado, com Flyway ativo e Hibernate em `validate`. O Flyway emitiu um aviso de compatibilidade para essa versão do PostgreSQL.
+- A suíte cobriu um banco novo e a transição V4 → V5 em esquema de teste populado. A transição preservou hash de senha, sessão, organização, atividades pendentes e válidas, resultado vigente e vínculo com o fator original. Reexecutar o Flyway não reaplicou a V5.
+- Testes de integração verificaram importação idempotente, rejeição de versões conflitantes, autorização da curadoria, aprovação contra sobreposição, reprocessamento sem revisão duplicada, alocação por ocupação, zero operacional e isolamento da demonstração por organização. O dashboard excluiu revisões sintéticas.
+- Web `npm run build` e `npm run lint` passaram. Flutter `analyze` passou sem problemas, `test` passou com 3 testes de widget e `flutter build apk --debug` gerou o APK. O manifesto candidato foi lido pelo script com `-ValidateOnly`.
+- A versão candidata permanece sujeita a P-003. Os resultados acima são do ambiente local isolado.

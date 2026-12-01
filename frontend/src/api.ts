@@ -1,7 +1,8 @@
 export type Membership = { organizationId: string; organizationName: string; memberId: string; role: string }
 export type Profile = { userId: string; name: string; email: string; organizationId: string; organizationName: string; memberId: string; role: 'GESTOR' | 'COLABORADOR' }
 export type Session = { accessToken: string; expiresAt: string; profile: Profile }
-export type Activity = { id: string; category: string; periodStart: string; periodEnd: string; quantity: number; unit: string; state: string; justification: string | null; revision: number | null; emissionsKgCo2e: number | null; current: boolean; canReprocess: boolean }
+export type ActivityInputs = { region: string | null; mode: string | null; fuel: string | null; roundTripDistanceKm: number | null; commutingDays: number | null; occupancy: number | null }
+export type Activity = { id: string; category: string; periodStart: string; periodEnd: string; quantity: number; unit: string; state: string; justification: string | null; revision: number | null; emissionsKgCo2e: number | null; current: boolean; canReprocess: boolean; inputs?: ActivityInputs | null; synthetic?: boolean }
 export type Goal = { id: string; category: string; basePeriodStart: string; basePeriodEnd: string; baseValueKgCo2e: number; targetPercent: number; dueDate: string; state: string }
 export type Action = { id: string; goalId: string; responsibleMemberId: string; title: string; description: string | null; dueDate: string; state: string }
 export type Member = { id: string; name: string; email: string; role: string }
@@ -16,7 +17,7 @@ export async function readJson<T>(response: Response): Promise<T> {
   return body
 }
 
-export function jsonBody(method: 'POST' | 'PATCH', body: unknown): RequestInit {
+export function jsonBody(method: 'POST' | 'PATCH' | 'PUT', body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
 

@@ -58,6 +58,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
   final _regionController = TextEditingController(text: 'BR-SP');
   final _distanceController = TextEditingController();
   final _daysController = TextEditingController();
+  final _occupancyController = TextEditingController();
   final _periodStartController = TextEditingController();
   final _periodEndController = TextEditingController();
   late final String _baseUrl;
@@ -69,6 +70,8 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
   List<Map<String, dynamic>> _activities = [];
   List<Map<String, dynamic>> _actions = [];
   String _mode = 'ONIBUS';
+  String? _fuel;
+  String? _editingActivityId;
   String? _pendingIdempotencyKey;
   String? _selectedOrganizationId;
   String? _error;
@@ -103,6 +106,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
     _regionController.dispose();
     _distanceController.dispose();
     _daysController.dispose();
+    _occupancyController.dispose();
     _periodStartController.dispose();
     _periodEndController.dispose();
     super.dispose();
@@ -240,7 +244,9 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            updated['state'] == 'VALIDA'
+            updated['synthetic'] == true
+                ? 'Estimativa sintética: ${_emissions(updated['emissionsKgCo2e'])}.'
+                : updated['state'] == 'VALIDA'
                 ? 'Estimativa atualizada: ${_emissions(updated['emissionsKgCo2e'])}.'
                 : 'O cálculo continua pendente. Confira o motivo no registro.',
           ),
@@ -331,6 +337,8 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
 
   Future<void> _submitCommute() async {
     final token = _accessToken;
+    if (token == null || _busy) return;
+    final editedActivity = _editingActivityId;
     final startText = _periodStartController.text.trim();
     final endText = _periodEndController.text.trim();
     final start = DateTime.tryParse(startText);
@@ -339,10 +347,22 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
     final daysValue = _daysController.text.trim().replaceAll(',', '.');
     final distance = double.tryParse(distanceValue);
     final days = double.tryParse(daysValue);
+    final occupancyValue = _occupancyController.text.trim().replaceAll(
+      ',',
+      '.',
+    );
+    final occupancy = double.tryParse(occupancyValue);
+    if (_usesOccupancy &&
+        occupancyValue.isNotEmpty &&
+        (occupancy == null || !occupancy.isFinite || occupancy < 1)) {
+      setState(() => _error = 'Informe a ocupação incluindo o condutor.');
+      return;
+    }
     if (start == null ||
         end == null ||
         _isoDate(start) != startText ||
         _isoDate(end) != endText ||
+        !_commuteModes.containsKey(_mode) ||
         start.isAfter(end) ||
         distance == null ||
         !distance.isFinite ||
@@ -352,7 +372,8 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         days <= 0 ||
         _regionController.text.trim().isEmpty) {
       setState(
-        () => _error = 'Confira período, região, distância e dias informados.',
+        () => _error =
+            'Confira modalidade, período, região, distância e dias informados.',
       );
       return;
     }
@@ -367,26 +388,34 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       _mode,
       distanceValue,
       daysValue,
+      _fuel,
+      if (_usesOccupancy) occupancyValue,
     ]);
     if (fingerprint != _pendingFingerprint) {
       _pendingIdempotencyKey = _newIdempotencyKey();
       _pendingFingerprint = fingerprint;
     }
     try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/carbon/activities/commutes'),
+      final save = editedActivity == null ? http.post : http.put;
+      final response = await save(
+        Uri.parse(
+          '$_baseUrl/api/carbon/activities/${editedActivity ?? 'commutes'}',
+        ),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
-          'idempotencyKey': _pendingIdempotencyKey,
+          if (editedActivity == null) 'idempotencyKey': _pendingIdempotencyKey,
           'periodStart': startText,
           'periodEnd': endText,
           'region': _regionController.text.trim(),
           'mode': _mode,
           'roundTripDistanceKm': distanceValue,
           'commutingDays': daysValue,
+          if (_usesFuel && _fuel != null) 'fuel': _fuel,
+          if (_usesOccupancy && occupancyValue.isNotEmpty)
+            'occupancy': occupancyValue,
         }),
       );
       if (!mounted || token != _accessToken) return;
@@ -394,7 +423,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         _clearSession('A sessão expirou. Entre novamente.');
         return;
       }
-      if (response.statusCode != 201) {
+      if (response.statusCode != (editedActivity == null ? 201 : 200)) {
         final body = jsonDecode(response.body) as Map<String, dynamic>;
         throw Exception(
           body['message'] ?? 'Não foi possível registrar o deslocamento.',
@@ -404,6 +433,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       _pendingFingerprint = null;
       _distanceController.clear();
       _daysController.clear();
+      _occupancyController.clear();
       final created = jsonDecode(response.body) as Map<String, dynamic>;
       setState(() {
         _activities = [
@@ -411,15 +441,18 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
           ..._activities.where((activity) => activity['id'] != created['id']),
         ];
         _commuteOpen = false;
+        _discardCommuteEdit();
         _destination = _Destination.records;
         _recordFilter = _RecordFilter.all;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            created['state'] == 'PENDENTE'
-                ? 'Deslocamento registrado. Cálculo pendente.'
-                : 'Deslocamento registrado.',
+            created['synthetic'] == true
+                ? 'Estimativa sintética de demonstração.'
+                : created['state'] == 'PENDENTE'
+                ? 'Deslocamento salvo. Cálculo pendente.'
+                : 'Deslocamento salvo.',
           ),
         ),
       );
@@ -480,17 +513,39 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       _commuteOpen = false;
       _selectedActionId = null;
       _mode = 'ONIBUS';
+      _fuel = null;
+      _editingActivityId = null;
       _regionController.text = 'BR-SP';
       _periodStartController.clear();
       _periodEndController.clear();
       _distanceController.clear();
       _daysController.clear();
+      _occupancyController.clear();
       _error = message;
     });
   }
 
   String _messageFrom(Object error) =>
       error.toString().replaceFirst('Exception: ', '');
+
+  bool get _usesFuel =>
+      _mode.isNotEmpty && _mode != 'A_PE' && _mode != 'BICICLETA';
+  bool get _usesOccupancy => _mode == 'CARRO' || _mode == 'MOTO';
+
+  void _discardCommuteEdit() {
+    if (_editingActivityId == null) return;
+    _editingActivityId = null;
+    _mode = 'ONIBUS';
+    _fuel = null;
+    _regionController.text = 'BR-SP';
+    _periodStartController.clear();
+    _periodEndController.clear();
+    _distanceController.clear();
+    _daysController.clear();
+    _occupancyController.clear();
+    _pendingIdempotencyKey = null;
+    _pendingFingerprint = null;
+  }
 
   void _changeView(VoidCallback change) => setState(change);
 

@@ -34,7 +34,7 @@ Esta matriz registra o comportamento atual dos endpoints. D-012 continua aguarda
 |---|---|---|---|
 | Energia elétrica | Registra e consulta dados autorizados da organização | Sem escrita de energia | Implementado; endpoint exige GESTOR |
 | Deslocamento casa–trabalho | Consulta atividades da organização | Registra e consulta os próprios deslocamentos | Implementado; detalhe individual fica restrito ao próprio membro |
-| Fatores de emissão | Consulta; sem edição | Consulta; sem edição | Catálogo somente leitura; inclusão curada ainda depende de P-003 |
+| Fatores de emissão | Consulta. Curadoria apenas para vínculo habilitado no backend | Consulta | A curadoria é global, auditada e exige habilitação do vínculo. O uso de fatores reais depende de P-003. |
 | Cálculos | Gerados no backend com snapshots de fator e atividade | Sem edição direta | Implementado; dados incompatíveis permanecem pendentes |
 | Dashboard | Consulta indicadores agregados da própria organização | Sem acesso ao painel gerencial | Implementado; totais parciais e pendências explícitas |
 | Metas | Cria e acompanha metas da organização | Sem gestão direta | Implementado conforme D-012 provisória |

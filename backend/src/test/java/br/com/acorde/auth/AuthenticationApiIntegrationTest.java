@@ -2,6 +2,7 @@ package br.com.acorde.auth;
 
 import br.com.acorde.auth.model.AuthenticationSession;
 import br.com.acorde.auth.repository.AuthenticationSessionRepository;
+import br.com.acorde.fatores.service.AcademicDemoFactors;
 import br.com.acorde.organizacoes.model.MemberRole;
 import br.com.acorde.organizacoes.model.Organization;
 import br.com.acorde.organizacoes.model.OrganizationMember;
@@ -36,8 +37,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsString;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "acorde.factors.operator-member-ids=10000000-0000-0000-0000-000000000001",
+        "acorde.factors.academic-demo-enabled=true",
+        "acorde.factors.academic-demo-organization-ids=00000000-0000-0000-0000-000000000002"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuthenticationApiIntegrationTest {
@@ -62,6 +68,7 @@ class AuthenticationApiIntegrationTest {
     @Autowired OrganizationMemberRepository members;
     @Autowired AuthenticationSessionRepository sessions;
     @Autowired JdbcTemplate jdbc;
+    @Autowired AcademicDemoFactors academicDemo;
 
     @BeforeEach
     void seedIsolatedOrganizationsAndAccounts() {
@@ -75,7 +82,7 @@ class AuthenticationApiIntegrationTest {
         jdbc.update("DELETE FROM dados_energia");
         jdbc.update("DELETE FROM dados_deslocamento");
         jdbc.update("DELETE FROM atividades_emissoras");
-        jdbc.update("DELETE FROM fatores_emissao");
+        jdbc.update("DELETE FROM fatores_emissao WHERE NOT regra_operacional AND status <> 'TESTE'");
         sessions.deleteAll();
         members.deleteAll();
         users.deleteAll();
@@ -400,8 +407,8 @@ class AuthenticationApiIntegrationTest {
 
     @Test
     void explicitReprocessingKeepsHistoryAndOnlyOneCurrentValidRevision() throws Exception {
-        insertSyntheticFactor("ENERGIA_ELETRICA", "kWh", "*", "0.10",
-                "2026-01-01", "2026-12-31", "synthetic-global-v1");
+        UUID priorFactor = insertSyntheticFactor("ENERGIA_ELETRICA", "kWh", "BR-SP", "0.10",
+                "2026-01-01", "2026-12-31", "synthetic-region-v1");
         String token = login("gestora-a@example.test", PASSWORD, organizationAId);
         String response = mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -409,6 +416,9 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.emissionsKgCo2e").value(10.0))
                 .andReturn().getResponse().getContentAsString();
         String activityId = objectMapper.readTree(response).get("id").asText();
+        mvc.perform(post("/api/factors/manage/" + priorFactor + "/retire").header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Retirada de teste\"}"))
+                .andExpect(status().isNoContent());
         insertSyntheticFactor("ENERGIA_ELETRICA", "kWh", "BR-SP", "0.20",
                 "2026-01-01", "2026-12-31", "synthetic-region-v2");
 
@@ -422,7 +432,7 @@ class AuthenticationApiIntegrationTest {
                         .header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].factorVersion").value("synthetic-global-v1"))
+                .andExpect(jsonPath("$[0].factorVersion").value("synthetic-region-v1"))
                 .andExpect(jsonPath("$[0].state").value("SUBSTITUIDA"))
                 .andExpect(jsonPath("$[0].current").value(false))
                 .andExpect(jsonPath("$[1].factorVersion").value("synthetic-region-v2"))
@@ -463,6 +473,152 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(jsonPath("$[1].activityQuantity").value(200))
                 .andExpect(jsonPath("$[1].periodStart").value("2026-03-01"))
                 .andExpect(jsonPath("$[1].current").value(true));
+    }
+
+    @Test
+    void catalogCuratorImportsIdempotentlyAndPublishesOnlyAfterApproval() throws Exception {
+        String path = "/api/factors/manage";
+        String curator = login("gestora-a@example.test", PASSWORD, organizationAId);
+        String regularManager = login("gestor-b@example.test", PASSWORD, organizationBId);
+        UUID factor = UUID.randomUUID();
+        String manifest = energyManifest(factor, "0.10");
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", bearer(regularManager))).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/imports").header("Authorization", bearer(regularManager))
+                        .contentType(MediaType.APPLICATION_JSON).content(manifest)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/imports").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON).content(manifest))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.inserted").value(1));
+        mvc.perform(post(path + "/imports").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON).content(manifest))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unchanged").value(1));
+        mvc.perform(post(path + "/imports").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON).content(energyManifest(factor, "0.20")))
+                .andExpect(status().isConflict());
+        mvc.perform(get(path + "?status=RASCUNHO").header("Authorization", bearer(curator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.factors[0].id").value(factor.toString()));
+        mvc.perform(get("/api/factors?category=ENERGIA_ELETRICA&region=SIN&date=2026-02-01")
+                        .header("Authorization", bearer(curator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        String activity = mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(energyRequest(UUID.randomUUID(), "2026-02-01", "2026-02-28", "100", "sin")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("PENDENTE"))
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(post(path + "/" + factor + "/approve").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Aprovação de teste\"}"))
+                .andExpect(status().isNoContent());
+        UUID overlappingFactor = UUID.randomUUID();
+        mvc.perform(post(path + "/imports").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON).content(energyManifest(overlappingFactor, "0.25")))
+                .andExpect(status().isOk());
+        mvc.perform(post(path + "/" + overlappingFactor + "/approve").header("Authorization", bearer(curator))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Aprovação de teste\"}"))
+                .andExpect(status().isConflict());
+        String activityPath = "/api/carbon/activities/" + objectMapper.readTree(activity).get("id").asText();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(activityPath + "/reprocess").header("Authorization", bearer(curator)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2))
+                    .andExpect(jsonPath("$.emissionsKgCo2e").value(10));
+        }
+        mvc.perform(get(activityPath + "/calculations").header("Authorization", bearer(curator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].factorGases").value("CO₂ de teste"))
+                .andExpect(jsonPath("$[1].factorMethod").value("LOCATION_BASED"));
+    }
+
+    @Test
+    void transportNeverSharesFactorsAcrossModesAndRevisesMissingFuelAndOccupancy() throws Exception {
+        insertSyntheticFactor("DESLOCAMENTO", "veiculo-km", "BR-SP", "0.20",
+                "2026-01-01", "2026-12-31", "synthetic-car", "ESCOPO_3", "CARRO", "GASOLINA");
+        String token = login("colaborador-a@example.test", PASSWORD, organizationAId);
+        String path = "/api/carbon/activities";
+        var car = new java.util.HashMap<String, Object>(Map.of(
+                "idempotencyKey", UUID.randomUUID(), "periodStart", "2026-02-01", "periodEnd", "2026-02-28",
+                "region", "BR-SP", "mode", "CARRO", "roundTripDistanceKm", "20", "commutingDays", "5"));
+        String created = mvc.perform(post(path + "/commutes").header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(car)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.justification", containsString("Informe o combustível")))
+                .andReturn().getResponse().getContentAsString();
+        String activityPath = path + "/" + objectMapper.readTree(created).get("id").asText();
+        car.remove("idempotencyKey");
+        car.put("fuel", "gasolina");
+        mvc.perform(put(activityPath).header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(car)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.justification", containsString("Informe a ocupação")));
+        car.put("occupancy", 2);
+        mvc.perform(put(activityPath).header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(car)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emissionsKgCo2e").value(10))
+                .andExpect(jsonPath("$.inputs.fuel").value("GASOLINA"));
+        mvc.perform(get(activityPath + "/calculations").header("Authorization", bearer(token)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[2].factorQuantity").value(50))
+                .andExpect(jsonPath("$[2].occupancy").value(2));
+        car.put("idempotencyKey", UUID.randomUUID());
+        car.put("mode", "ONIBUS");
+        mvc.perform(post(path + "/commutes").header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(car)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("PENDENTE"))
+                .andExpect(jsonPath("$.justification", containsString("ONIBUS")));
+    }
+
+    @Test
+    void walkingAndUnmotorizedCyclingProduceTraceableOperationalZero() throws Exception {
+        String token = login("colaborador-a@example.test", PASSWORD, organizationAId);
+        for (String mode : java.util.List.of("A_PE", "BICICLETA")) {
+            String body = registerCommute(token, mode, 0);
+            String id = objectMapper.readTree(body).get("id").asText();
+            mvc.perform(get("/api/carbon/activities/" + id + "/calculations")
+                            .header("Authorization", bearer(token)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].factorBoundary").value("OPERACIONAL_DIRETA"))
+                    .andExpect(jsonPath("$[0].factorAssumptions", containsString("Ciclo de vida não calculado")))
+                    .andExpect(jsonPath("$[0].synthetic").value(false));
+        }
+    }
+
+    @Test
+    void demoSeedIsIdempotentAndResultsAreScopedLabeledAndExcludedFromDashboard() throws Exception {
+        academicDemo.run(null);
+        academicDemo.run(null);
+        org.junit.jupiter.api.Assertions.assertEquals(7,
+                jdbc.queryForObject("SELECT COUNT(*) FROM fatores_emissao WHERE lote = 'DEMO-ACADEMICA-1'", Integer.class));
+        String demoUser = login("colaborador-b@example.test", PASSWORD, organizationBId);
+        for (var example : Map.of("CARRO", 11, "MOTO", 7, "ONIBUS", 5, "METRO", 2, "TREM", 3).entrySet()) {
+            String body = registerCommute(demoUser, example.getKey(), example.getValue());
+            org.junit.jupiter.api.Assertions.assertTrue(objectMapper.readTree(body).get("synthetic").asBoolean());
+        }
+        String regular = login("colaborador-a@example.test", PASSWORD, organizationAId);
+        mvc.perform(get("/api/factors?category=DESLOCAMENTO&region=BR-SP&date=2026-02-01")
+                        .header("Authorization", bearer(regular)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.sintetico == true)]").isEmpty());
+        String demoManager = login("gestor-b@example.test", PASSWORD, organizationBId);
+        mvc.perform(get("/api/dashboard").header("Authorization", bearer(demoManager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emissionsKgCo2e").doesNotExist())
+                .andExpect(jsonPath("$.activityCount").value(0));
+    }
+
+    private String registerCommute(String token, String mode, int expectedResult) throws Exception {
+        return mvc.perform(post("/api/carbon/activities/commutes").header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
+                                "idempotencyKey", UUID.randomUUID(), "periodStart", "2026-02-01",
+                                "periodEnd", "2026-02-28", "region", "BR-SP", "mode", mode,
+                                "roundTripDistanceKm", "20", "commutingDays", "5"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("VALIDA"))
+                .andExpect(jsonPath("$.emissionsKgCo2e").value(expectedResult))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private String energyManifest(UUID id, String value) {
+        return """
+                {"schemaVersion":1,"batch":"FIXTURE-TESTE","factors":[{
+                  "id":"%s","category":"ENERGIA_ELETRICA","region":"SIN","unit":"kWh","value":"%s",
+                  "validFrom":"2026-02-01","validTo":"2026-02-28","source":"Fonte sintética de teste",
+                  "sourceUrl":"https://example.test/fixture","sourceReference":"Célula de teste",
+                  "version":"%s","gases":"CO₂ de teste","method":"LOCATION_BASED","assumptions":"Somente teste."
+                }]}
+                """.formatted(id, value, id);
     }
 
     @Test
@@ -591,14 +747,24 @@ class AuthenticationApiIntegrationTest {
 
     private UUID insertSyntheticFactor(String category, String unit, String region, String value,
                                        String validFrom, String validTo, String version, String scope) {
+        return insertSyntheticFactor(category, unit, region, value, validFrom, validTo, version, scope,
+                category.equals("DESLOCAMENTO") ? "ONIBUS" : null, null);
+    }
+
+    private UUID insertSyntheticFactor(String category, String unit, String region, String value,
+                                       String validFrom, String validTo, String version, String scope, String mode, String fuel) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO fatores_emissao(id, categoria, escopo, valor, unidade_atividade, unidade_resultado,
-                    fonte, versao, valido_desde, valido_ate, regiao, premissas)
+                    fonte, versao, valido_desde, valido_ate, regiao, premissas, status, modalidade, combustivel,
+                    limite, gases, metodo, fonte_url, referencia_fonte, lote, aprovado_por, aprovado_em, referencia_aprovacao)
                 VALUES (?, ?, ?, ?, ?, 'kg CO2e', 'Fixture sintética somente para teste automatizado',
-                    ?, ?, ?, ?, 'Premissas artificiais; não representam fator ambiental real.')
+                    ?, ?, ?, ?, 'Premissas artificiais; não representam fator ambiental real.', 'APROVADO',
+                    ?, ?, ?, 'Gases sintéticos', 'Método de teste', 'https://example.test/fixture', 'Fixture de teste',
+                    'TESTE-AUTOMATIZADO', ?, CURRENT_TIMESTAMP, 'Fixture de teste')
                 """, id, category, scope, new java.math.BigDecimal(value), unit, version,
-                java.time.LocalDate.parse(validFrom), java.time.LocalDate.parse(validTo), region);
+                java.time.LocalDate.parse(validFrom), java.time.LocalDate.parse(validTo), region, mode, fuel,
+                category.equals("ENERGIA_ELETRICA") ? "GERACAO_REDE" : "OPERACAO_TRANSPORTE", managerAId);
         return id;
     }
 

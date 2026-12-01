@@ -9,8 +9,8 @@
 | RF-v2-01 | Autenticação e perfis | Login por e-mail/senha e autorização de gestor/colaborador no backend |
 | RF-v2-02 | Organizações e membros | Vínculo de usuários a organizações; leituras e alterações isoladas por organização |
 | RF-v2-03 | Registro de atividades emissoras | Gestores registram consumo de energia na Web. Colaboradores registram o próprio deslocamento casa–trabalho na Web ou no Mobile. As atividades têm quantidade, unidade e período. |
-| RF-v2-04 | Fatores de emissão | Cadastro/seleção versionada de fatores com fonte, escopo, unidade, região, validade e premissas |
-| RF-v2-05 | Cálculo rastreável | Calcular kg CO₂e no backend quando atividade e fator forem compatíveis; reter fator e valores aplicados |
+| RF-v2-04 | Fatores de emissão | Curadoria autorizada, com importação idempotente, aprovação e retirada de versões. Exigir fonte, escopo, unidade, rede ou região, validade e premissas. |
+| RF-v2-05 | Cálculo rastreável | Calcular kg CO₂e no backend quando atividade e fator forem compatíveis. Reter fator, valores aplicados e modalidade, combustível e alocação para mobilidade. |
 | RF-v2-06 | Dashboard e histórico | Exibir total monitorado parcial, registros por fonte, período, evolução e qualidade/cobertura dos dados |
 | RF-v2-07 | Metas de redução | Definir categoria, período-base, valor-base, percentual-alvo, prazo e estado |
 | RF-v2-08 | Planos de ação | Criar ações ligadas a uma meta, atribuir responsável, prazo e estado; atualizar andamento autorizado |
@@ -33,6 +33,7 @@ FE = fator de emissão compatível com a unidade, categoria, escopo, região e p
 - O painel deve dizer que o total cobre as fontes e períodos registrados, sem chamar a soma parcial de inventário completo.
 - Comparar redução apenas quando período-base e período atual forem comparáveis. Se a base for zero ou inválida, a redução percentual permanece indefinida; uma variação negativa pode indicar aumento de emissões.
 - Emissões diretas operacionais iguais a zero para caminhada/bicicleta não significam impacto de ciclo de vida zero.
+- Estimativas sintéticas só são geradas para demonstração habilitada, têm identificação no histórico e ficam fora dos totais ambientais.
 - Evitar dupla contagem de caronas e registros repetidos; a regra de deduplicação ainda deve ser especificada.
 
 ## Baseline original preservada (RF01–RF11)
