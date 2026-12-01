@@ -61,7 +61,7 @@ A quantidade da atividade em `passageiro-km` é a distância de ida e volta mult
 
 Estados de cálculo: `PENDENTE`, `VALIDA` e `SUBSTITUIDA`. Uma pendência nunca retorna emissão zero artificial. Uma revisão válida vigente é a única que pode ser agregada.
 
-`canReprocess` indica que o membro autenticado é o autor da atividade e tem o perfil exigido para a categoria. A API verifica essas condições novamente a cada alteração e retorna os dados editáveis em `inputs` para o autor autorizado. `synthetic` identifica uma revisão calculada com fator de demonstração, inclusive após desligar o modo acadêmico.
+`canReprocess` indica que o membro autenticado é o autor da atividade e tem o perfil exigido para a categoria. A API verifica essas condições novamente a cada alteração e retorna os dados editáveis em `inputs` para o autor autorizado. `synthetic` identifica uma revisão calculada com fator de demonstração, inclusive após desligar o modo acadêmico. Na organização de demonstração, um novo registro válido já retorna `VALIDA` com o valor calculado. O catálogo sintético cobre todas as redes informadas e modalidades suportadas.
 
 ## Consulta e histórico
 

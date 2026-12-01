@@ -581,10 +581,11 @@ class AuthenticationApiIntegrationTest {
     void demoSeedIsIdempotentAndDashboardShowsSyntheticResultsSeparately() throws Exception {
         academicDemo.run(null);
         academicDemo.run(null);
-        org.junit.jupiter.api.Assertions.assertEquals(7,
-                jdbc.queryForObject("SELECT COUNT(*) FROM fatores_emissao WHERE lote = 'DEMO-ACADEMICA-1'", Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(8,
+                jdbc.queryForObject("SELECT COUNT(*) FROM fatores_emissao WHERE lote = 'DEMO-ACADEMICA-2'", Integer.class));
         String demoUser = login("colaborador-b@example.test", PASSWORD, organizationBId);
-        for (var example : Map.of("CARRO", 11, "MOTO", 7, "ONIBUS", 5, "METRO", 2, "TREM", 3).entrySet()) {
+        for (var example : Map.of("CARRO", 11, "MOTO", 7, "ONIBUS", 5, "METRO", 2, "TREM", 3,
+                "A_PE", 0, "BICICLETA", 0).entrySet()) {
             String body = registerCommute(demoUser, example.getKey(), example.getValue());
             org.junit.jupiter.api.Assertions.assertTrue(objectMapper.readTree(body).get("synthetic").asBoolean());
         }
@@ -594,14 +595,26 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[?(@.sintetico == true)]").isEmpty());
         String demoManager = login("gestor-b@example.test", PASSWORD, organizationBId);
-        mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(demoManager))
+        String energy = energyRequest(UUID.randomUUID(), "1990-01-01", "2100-01-31", "100", "REDE-TESTE");
+        String body = mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(demoManager))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(energyRequest(UUID.randomUUID(), "2026-02-01", "2026-02-28", "100", "SIN")))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.synthetic").value(true));
+                        .content(energy))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("VALIDA"))
+                .andExpect(jsonPath("$.synthetic").value(true)).andExpect(jsonPath("$.emissionsKgCo2e").value(10))
+                .andReturn().getResponse().getContentAsString();
+        String energyId = objectMapper.readTree(body).get("id").asText();
+        mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(demoManager))
+                        .contentType(MediaType.APPLICATION_JSON).content(energy))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(energyId))
+                .andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(get("/api/factors?category=ENERGIA_ELETRICA&region=REDE-TESTE&date=2100-01-31")
+                        .header("Authorization", bearer(demoManager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].sintetico").value(true));
         mvc.perform(get("/api/dashboard").header("Authorization", bearer(demoManager)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.emissionsKgCo2e").doesNotExist())
                 .andExpect(jsonPath("$.activityCount").value(0))
-                .andExpect(jsonPath("$.demonstration.activityCount").value(6))
+                .andExpect(jsonPath("$.demonstration.activityCount").value(8))
                 .andExpect(jsonPath("$.demonstration.emissionsKgCo2e").value(38))
                 .andExpect(jsonPath("$.demonstration.sources[1].category").value("ENERGIA_ELETRICA"))
                 .andExpect(jsonPath("$.demonstration.sources[1].emissionsKgCo2e").value(10));
@@ -610,6 +623,32 @@ class AuthenticationApiIntegrationTest {
         String regularManager = login("gestora-a@example.test", PASSWORD, organizationAId);
         mvc.perform(get("/api/dashboard").header("Authorization", bearer(regularManager)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.demonstration").doesNotExist());
+        mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(regularManager))
+                        .contentType(MediaType.APPLICATION_JSON).content(energy))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("PENDENTE"))
+                .andExpect(jsonPath("$.synthetic").value(false));
+    }
+
+    @Test
+    void demoCommuteCalculatesWithFuelAndRetainsInputsWithoutAllocatingByOccupancy() throws Exception {
+        String token = login("colaborador-b@example.test", PASSWORD, organizationBId);
+        String path = "/api/carbon/activities";
+        String response = mvc.perform(post(path + "/commutes").header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
+                                "idempotencyKey", UUID.randomUUID(), "periodStart", "2026-02-01",
+                                "periodEnd", "2026-02-28", "region", "BR-MG", "mode", "CARRO", "fuel", "ETANOL",
+                                "occupancy", 2, "roundTripDistanceKm", "20", "commutingDays", "5"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("VALIDA"))
+                .andExpect(jsonPath("$.emissionsKgCo2e").value(11))
+                .andExpect(jsonPath("$.synthetic").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String id = objectMapper.readTree(response).get("id").asText();
+        mvc.perform(get(path + "/" + id + "/calculations").header("Authorization", bearer(token)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].factorActivityUnit").value("passageiro-km"))
+                .andExpect(jsonPath("$[0].factorQuantity").value(100))
+                .andExpect(jsonPath("$[0].fuel").value("ETANOL")).andExpect(jsonPath("$[0].occupancy").value(2));
+        mvc.perform(post(path + "/" + id + "/reprocess").header("Authorization", bearer(token)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
     }
 
     private String registerCommute(String token, String mode, int expectedResult) throws Exception {
