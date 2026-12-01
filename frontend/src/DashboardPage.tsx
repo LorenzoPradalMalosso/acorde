@@ -1,7 +1,8 @@
+import { Fragment } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { periodOptions } from './dashboard'
 import type { Dashboard, PeriodFilter } from './dashboard'
-import { formatDate, formatNumber, sources } from './format'
+import { formatDate, formatNumber, sourceName, sources } from './format'
 import { Empty, Icon, Info, PageHeading } from './ui'
 import type { IconName } from './ui'
 
@@ -24,6 +25,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
   }))
   const total = dashboard?.emissionsKgCo2e ?? null
   const pending = dashboard?.pendingCount
+  const demonstration = dashboard?.demonstration
   const unavailable = loading ? 'Carregando…' : error ? 'Indisponível' : 'Sem cálculo válido'
 
   return <>
@@ -48,6 +50,18 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
         <button className="link-button" onClick={() => goRecords(true)}>Ver registros</button>
       </Metric>
     </div>
+    {demonstration && <section className="panel chart-panel" aria-labelledby="demonstration-title">
+      <h2 id="demonstration-title">Demonstração acadêmica</h2>
+      <p className="muted">Estimativas com fatores sintéticos, fora dos totais ambientais.</p>
+      <dl className="detail-list">
+        <dt>Total sintético</dt>
+        <dd>{formatNumber(demonstration.emissionsKgCo2e)} kg CO₂e · {formatNumber(demonstration.activityCount)} {demonstration.activityCount === 1 ? 'registro' : 'registros'}</dd>
+        {demonstration.sources.map((source) => <Fragment key={source.category}>
+          <dt>{sourceName(source.category)}</dt>
+          <dd>{formatNumber(source.emissionsKgCo2e)} kg CO₂e</dd>
+        </Fragment>)}
+      </dl>
+    </section>}
     <div className="charts-grid">
       <section className="panel chart-panel">
         <h2>Evolução das emissões</h2>
@@ -64,7 +78,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
           <ul className="chart-legend">
             {sourceValues.map(({ category, name, stats }, index) => <li key={category}>
               <span className={`legend-swatch source-${index}`} aria-hidden="true"/>
-              <div><strong>{name}</strong><span>{total && stats?.emissionsKgCo2e != null ? `${percent.format(stats.emissionsKgCo2e / total)} · ${formatNumber(stats.emissionsKgCo2e)} kg CO₂e` : unavailable}</span></div>
+              <div><strong>{name}</strong><span>{stats?.emissionsKgCo2e == null ? unavailable : `${total ? percent.format(stats.emissionsKgCo2e / total) + ' · ' : ''}${formatNumber(stats.emissionsKgCo2e)} kg CO₂e`}</span></div>
             </li>)}
           </ul>
         </div>
@@ -97,16 +111,17 @@ function Metric({ label, value, fallback, icon, tone, children }: {
 function EmissionTrend({ periods, availability }: { periods: Dashboard['periods']; availability: string }) {
   const ordered = [...periods].sort((a, b) => a.periodStart.localeCompare(b.periodStart) || a.periodEnd.localeCompare(b.periodEnd))
   const recent = ordered.slice(-12)
-  const maximum = Math.max(0, ...recent.map((item) => item.emissionsKgCo2e ?? 0))
+  const hasCalculation = recent.some((item) => item.emissionsKgCo2e !== null)
+  const maximum = Math.max(0, ...recent.map((item) => item.emissionsKgCo2e ?? 0)) || 1
   const lines = [0, 1, 2, 3, 4]
   const points = recent.map((item, index) => ({
     ...item,
     x: recent.length < 2 ? 250 : index * 494 / (recent.length - 1) + 3,
-    y: item.emissionsKgCo2e === null ? null : 135 - 125 * (item.emissionsKgCo2e / (maximum || 1)),
+    y: item.emissionsKgCo2e === null ? null : 135 - 125 * (item.emissionsKgCo2e / maximum),
   }))
 
   return <>
-    {maximum > 0 ? <figure className="trend">
+    {hasCalculation ? <figure className="trend">
       <div className="chart-axis" aria-hidden="true">{lines.map((line) => <span key={line}>{chartNumber.format(maximum * (1 - line / 4))}</span>)}</div>
       <svg className="trend-svg" viewBox="0 0 500 142" preserveAspectRatio="none" role="img" aria-label="Evolução das emissões calculadas. Os valores por intervalo estão na tabela.">
         <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--acorde-accent)" stopOpacity=".45"/><stop offset="100%" stopColor="var(--acorde-accent)" stopOpacity=".10"/></linearGradient></defs>

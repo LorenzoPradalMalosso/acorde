@@ -38,7 +38,9 @@ Exemplo estrutural com números sintéticos, apenas para ilustrar o contrato:
 }
 ```
 
-Somente atividades no estado atual válido e o respectivo cálculo vigente entram na soma. Pendências são contadas separadamente e não viram zero individual nem entram no total de emissões. Atividades substituídas ficam fora. Quando não existe cálculo válido no recorte, `emissionsKgCo2e` é `null`; a interface apresenta “Sem cálculo válido”/“Sem dados”, nunca zero artificial. Com as constraints atuais de quantidade e fator positivos, um cálculo válido produz resultado positivo. A nota de cobertura explicita a natureza parcial dos dados.
+Somente cálculos válidos vigentes entram na soma. Pendências são contadas separadamente. Quando falta cálculo ambiental válido no recorte, `emissionsKgCo2e` é `null`. Um cálculo válido pode retornar zero conforme o fator e a fronteira. A nota de cobertura explicita a natureza parcial dos dados.
+
+Quando o recorte contém cálculos sintéticos vigentes, `demonstration` reúne `activityCount`, `emissionsKgCo2e` e `sources`. Ele usa a mesma organização e intervalo dos totais ambientais, que excluem esses cálculos. A Web mostra a seção **Demonstração acadêmica** quando esse resumo está presente.
 
 A API preserva os períodos informados e não os distribui artificialmente por mês. Não calcula variação ou percentual de redução: não existe ainda evidência de cobertura e metodologia comparáveis entre períodos.
 
