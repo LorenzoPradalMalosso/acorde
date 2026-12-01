@@ -118,7 +118,7 @@ Cada item recebe estado `[ ] planejado`, `[x] concluído com evidência` ou `[!]
 - [x] Executar 20 testes de integração em PostgreSQL 17 temporário, com migrations Flyway e Hibernate `validate`.
 - [!] Seleção/publicação de fatores reais, método elétrico location/market e validação acadêmica permanecem bloqueios P-003; escopo de RBAC de negócio permanece em P-004.
 
-**Evolução em V5 (D-016):** curadoria com aprovação, seleção por rede e período, mobilidade por modalidade/combustível e reprocessamento idempotente. O modo acadêmico é opt-in por organização, com estimativas fora dos totais ambientais. Ver [metodologia e carga](../metodologia-carbono.md) e [evidências da Fase 3](../testes/evidencias-fase-03.md). P-003 e P-004 continuam em validação.
+**Evolução em V5 (D-016 a D-018):** curadoria versionada para uso futuro, fatores fictícios para todas as organizações, reprocessamento idempotente na inicialização e totais unificados no dashboard de teste. P-003 e P-004 continuam em validação. [Metodologia e carga](../metodologia-carbono.md) · [Evidências da Fase 3](../testes/evidencias-fase-03.md)
 
 ### Fase 4 — Frontend Web (implementada; validação funcional automatizada local)
 

@@ -244,10 +244,8 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            updated['synthetic'] == true
-                ? 'Estimativa sintética: ${_emissions(updated['emissionsKgCo2e'])}.'
-                : updated['state'] == 'VALIDA'
-                ? 'Estimativa atualizada: ${_emissions(updated['emissionsKgCo2e'])}.'
+            updated['state'] == 'VALIDA'
+                ? 'Estimativa de teste atualizada: ${_emissions(updated['emissionsKgCo2e'])}.'
                 : 'O cálculo continua pendente. Confira o motivo no registro.',
           ),
         ),
@@ -448,11 +446,9 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            created['synthetic'] == true
-                ? 'Estimativa sintética de demonstração: ${_emissions(created['emissionsKgCo2e'])}.'
-                : created['state'] == 'PENDENTE'
-                ? 'Deslocamento salvo. Cálculo pendente.'
-                : 'Deslocamento salvo.',
+            created['state'] == 'VALIDA'
+                ? 'Estimativa de teste: ${_emissions(created['emissionsKgCo2e'])}.'
+                : 'Deslocamento salvo. Cálculo pendente.',
           ),
         ),
       );

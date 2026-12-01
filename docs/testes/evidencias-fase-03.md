@@ -51,3 +51,8 @@ Cobertura acrescentada: energia pendente sem fator, fatores sintéticos com resu
 - `mvnw.cmd -B verify` passou com 34 testes e gerou o JAR usando PostgreSQL 18.6 isolado.
 - Os testes registraram energia em rede de teste com datas fora da validade do lote anterior e deslocamentos de todas as modalidades. Também verificaram cadastro com combustível e ocupação, zero operacional direto, reenvio idempotente e isolamento entre organizações. O dashboard atribuiu os resultados somente à seção acadêmica.
 - O build e o lint da Web, a análise do Flutter e os três testes de widget passaram.
+
+## Catálogo fictício e dashboard único (D-018)
+
+- `mvnw.cmd -B verify` passou com 35 testes usando PostgreSQL 18.6 isolado. A suíte verificou o dashboard unificado, o isolamento entre organizações, a seleção exclusiva de fatores fictícios e o recálculo idempotente de registros legados.
+- O build e o lint da Web, a análise do Flutter e os três testes de widget passaram.

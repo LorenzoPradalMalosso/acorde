@@ -1,53 +1,26 @@
 package br.com.acorde.fatores.service;
 
-import java.util.Arrays;
 import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@Order(0)
 public class AcademicDemoFactors implements ApplicationRunner {
-    private static final String BATCH = "DEMO-ACADEMICA-2";
+    public static final String BATCH = "DEMO-ACADEMICA-2";
     private final NamedParameterJdbcTemplate jdbc;
-    private final Set<UUID> demoOrganizations;
-    private final boolean localDemo;
 
-    public AcademicDemoFactors(NamedParameterJdbcTemplate jdbc, Environment environment,
-                               @Value("${acorde.factors.academic-demo-enabled:false}") boolean enabled,
-                               @Value("${acorde.factors.academic-demo-organization-ids:}") String organizationIds) {
+    public AcademicDemoFactors(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.localDemo = environment.acceptsProfiles(Profiles.of("local-demo"));
-        this.demoOrganizations = enabled
-                ? Arrays.stream(organizationIds.split(",")).map(String::trim).filter(id -> !id.isEmpty())
-                    .map(UUID::fromString).collect(Collectors.toUnmodifiableSet())
-                : Set.of();
-        if (enabled && demoOrganizations.isEmpty()) {
-            throw new IllegalStateException("Configure ACORDE_ACADEMIC_DEMO_ORGANIZATION_IDS para habilitar a demonstração");
-        }
-    }
-
-    public String batchFor(UUID organizationId) {
-        if (isEnabledFor(organizationId)) return BATCH;
-        return localDemo ? "LOCAL-DEMO" : "";
-    }
-
-    public boolean isEnabledFor(UUID organizationId) {
-        return demoOrganizations.contains(organizationId);
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (demoOrganizations.isEmpty()) return;
         jdbc.update("""
                 INSERT INTO fatores_emissao (
                     id, categoria, escopo, valor, unidade_atividade, unidade_resultado, fonte, versao,

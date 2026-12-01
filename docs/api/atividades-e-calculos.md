@@ -38,7 +38,7 @@ Requer perfil `COLABORADOR`. A atividade pertence ao membro autenticado.
 }
 ```
 
-A quantidade da atividade em `passageiro-km` é a distância de ida e volta multiplicada pelos dias. `fuel` e `occupancy` são opcionais na requisição. Se estiverem faltando e forem exigidos pelo fator, a atividade fica pendente com justificativa. Um fator por `passageiro-km` já incorpora a alocação. Um fator em `veiculo-km` para carro ou moto exige combustível e divide a distância pela ocupação, incluindo condutor.
+A quantidade da atividade em `passageiro-km` é a distância de ida e volta multiplicada pelos dias. `fuel` e `occupancy` são opcionais. Quando informados, ficam no snapshot. O cálculo de teste aplica um fator por modalidade e usa a distância por passageiro.
 
 ### Resposta
 
@@ -61,7 +61,7 @@ A quantidade da atividade em `passageiro-km` é a distância de ida e volta mult
 
 Estados de cálculo: `PENDENTE`, `VALIDA` e `SUBSTITUIDA`. Uma pendência nunca retorna emissão zero artificial. Uma revisão válida vigente é a única que pode ser agregada.
 
-`canReprocess` indica que o membro autenticado é o autor da atividade e tem o perfil exigido para a categoria. A API verifica essas condições novamente a cada alteração e retorna os dados editáveis em `inputs` para o autor autorizado. `synthetic` identifica uma revisão calculada com fator de demonstração, inclusive após desligar o modo acadêmico. Na organização de demonstração, um novo registro válido já retorna `VALIDA` com o valor calculado. O catálogo sintético cobre todas as redes informadas e modalidades suportadas.
+`canReprocess` indica que o membro autenticado é o autor da atividade e tem o perfil exigido para a categoria. A API verifica essas condições novamente a cada alteração e retorna os dados editáveis em `inputs` para o autor autorizado. `synthetic` registra a proveniência da revisão para auditoria. Todas as organizações usam fatores fictícios. Um novo registro válido já retorna `VALIDA` com o valor calculado.
 
 ## Consulta e histórico
 
@@ -71,13 +71,13 @@ Estados de cálculo: `PENDENTE`, `VALIDA` e `SUBSTITUIDA`. Uma pendência nunca 
 - `PUT /api/carbon/activities/{activityId}`: revisa os dados da própria atividade. Mantém a categoria original, recalcula a quantidade a partir dos campos tipados, substitui a revisão anterior e gera uma nova revisão auditável. O papel exigido continua sendo gestor para energia e colaborador para deslocamento.
 - `POST /api/carbon/activities/{activityId}/reprocess`: reavalia a atividade com o catálogo atual. Por ora, somente o membro que registrou a atividade pode solicitar o reprocessamento. A matriz completa de permissões de negócio permanece pendente em P-004.
 
-O reprocessamento bloqueia a atividade na transação. Com fator, quantidade aplicada, resultado e justificativa idênticos, devolve a última revisão. Se houver mudança, cria nova revisão e encerra a vigência da válida anterior. Revisões pendentes anteriores permanecem para auditoria. O índice parcial limita o cálculo vigente a um por atividade.
+O reprocessamento bloqueia a atividade na transação. Com fator, quantidade aplicada, resultado e justificativa idênticos, devolve a última revisão. Se houver mudança, cria nova revisão e encerra a vigência da válida anterior. O índice parcial limita o cálculo vigente a um por atividade. Na inicialização, a API aplica a mesma regra para converter registros pendentes e cálculos legados não sintéticos, preservando as revisões.
 
 ## Consulta do catálogo
 
 ### `GET /api/factors?category=ENERGIA_ELETRICA&region=SIN&date=2026-01-31`
 
-Consulta os fatores disponíveis para a data, rede/região e catálogo da organização autenticada. `sintetico` diferencia fatores acadêmicos dos ambientais. O endpoint é somente de leitura.
+Consulta os fatores de teste disponíveis para a categoria, data e rede/região. O endpoint é somente de leitura.
 
 ### Curadoria autorizada
 
@@ -90,7 +90,7 @@ A lista de vínculos é configurada no backend. Gestores comuns e colaboradores 
 
 ## Seleção e cálculo
 
-O motor centralizado no backend aplica `E = Q × FE` usando `BigDecimal` e persiste valores `NUMERIC`. Energia exige rede exata. Mobilidade exige modalidade e combustível compatíveis, com preferência pela região exata e, dentro dela, pela unidade por passageiro. Validade cobre todo o período. Ambiguidade, fator indisponível e dados insuficientes mantêm o registro pendente. O resultado é arredondado a 8 casas decimais com `HALF_UP`. Caminhada e bicicleta sem motor usam zero operacional direto. Consulte [método e fronteiras](../metodologia-carbono.md).
+O motor centralizado no backend aplica `E = Q × FE` usando `BigDecimal` e persiste valores `NUMERIC`. O catálogo ativo cobre qualquer rede de energia e cada modalidade de deslocamento. Na mobilidade, a unidade é passageiro-km. O cálculo preserva o combustível e a ocupação informados. Validade cobre todo o período. Ambiguidade, fator indisponível e dados insuficientes mantêm o registro pendente. O resultado é arredondado a 8 casas decimais com `HALF_UP`. Caminhada e bicicleta sem motor usam zero operacional direto. [Método e fronteiras](../metodologia-carbono.md)
 
 Para a implementação atual, as categorias são mapeadas provisoriamente a `ESCOPO_2` (energia elétrica) e `ESCOPO_3` (deslocamento casa–trabalho). Essa correspondência segue a classificação do GHG Protocol para eletricidade adquirida e deslocamento de empregados, mas a validação acadêmica do recorte e das opções metodológicas continua pendente em P-003. Não há fatores reais cadastrados; as fixtures automatizadas são sintéticas e isoladas em banco de teste. [GHG Protocol — Scope 2 Guidance](https://ghgprotocol.org/scope-2-guidance), [GHG Protocol — Category 7: Employee Commuting](https://ghgprotocol.org/sites/default/files/standards/Scope3_Calculation_Guidance_0.pdf?3caa887c_page=1).
 

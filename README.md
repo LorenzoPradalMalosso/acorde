@@ -17,7 +17,7 @@
 ---
 
 > [!IMPORTANT]
-> **Versão do sistema: Acorde 2.0.** Web, API, banco e Mobile estão implementados para o MVP, com validação automatizada de API em PostgreSQL, builds Web/Android e stack Docker local isolado. A demonstração usa apenas fatores sintéticos rotulados no perfil `local-demo`; nenhum fator real ou metodologia foi aprovado. Não houve deploy externo, e validações acadêmicas, de acessibilidade, dispositivos e operação continuam pendentes.
+> **Versão do sistema: Acorde 2.0.** Web, API, banco e Mobile estão implementados para o MVP, com validação automatizada de API em PostgreSQL e builds Web/Android. Os cálculos atuais usam fatores fictícios para teste em todas as organizações e aparecem em um único dashboard. A validação metodológica dos fatores reais continua pendente.
 
 O Acorde é uma plataforma colaborativa para **registrar atividades emissoras, calcular estimativas rastreáveis em kg CO₂e, acompanhar indicadores ambientais e organizar ações de redução**. O MVP prioriza energia elétrica e deslocamentos casa–trabalho. Os cálculos devem informar dados, unidade, fonte, versão e validade do fator utilizado; sem dados suficientes, o registro fica pendente e nenhum impacto é inventado.
 
