@@ -7,11 +7,6 @@ export type Dashboard = {
   sources: { category: string; activityCount: number; validCount: number; pendingCount: number; emissionsKgCo2e: number | null }[]
   periods: { periodStart: string; periodEnd: string; activityCount: number; validCount: number; pendingCount: number; emissionsKgCo2e: number | null }[]
   coverageNote: string
-  demonstration?: {
-    activityCount: number
-    emissionsKgCo2e: number
-    sources: { category: string; activityCount: number; emissionsKgCo2e: number }[]
-  } | null
 }
 
 export const periodOptions = [

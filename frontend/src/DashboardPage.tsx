@@ -1,8 +1,7 @@
-import { Fragment } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { periodOptions } from './dashboard'
 import type { Dashboard, PeriodFilter } from './dashboard'
-import { formatDate, formatNumber, sourceName, sources } from './format'
+import { formatDate, formatNumber, sources } from './format'
 import { Empty, Icon, Info, PageHeading } from './ui'
 import type { IconName } from './ui'
 
@@ -25,11 +24,10 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
   }))
   const total = dashboard?.emissionsKgCo2e ?? null
   const pending = dashboard?.pendingCount
-  const demonstration = dashboard?.demonstration
   const unavailable = loading ? 'Carregando…' : error ? 'Indisponível' : 'Sem cálculo válido'
 
   return <>
-    <PageHeading title="Dashboard" description="Visão geral das emissões monitoradas da organização.">
+    <PageHeading title="Dashboard" description="Estimativas da organização com fatores fictícios para teste.">
       <button className="secondary-button" onClick={onRetry} disabled={loading}><Icon name="refresh"/>Atualizar</button>
       <div className="period-control">
         <Icon name="calendar"/>
@@ -40,28 +38,16 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
     </PageHeading>
     {error && <div className="notice error" role="alert">{error}<button className="secondary-button compact" onClick={onRetry}>Tentar novamente</button></div>}
     <div className="metric-grid" aria-busy={loading}>
-      <Metric label="Emissões monitoradas" value={total} icon="cloud" fallback={unavailable}>
+      <Metric label="Emissões estimadas" value={total} icon="cloud" fallback={unavailable}>
         {dashboard && `${formatNumber(dashboard.activityCount)} atividades no período`}
       </Metric>
       {sourceValues.map(({ category, name, icon, stats }, index) => <Metric key={category} label={name} value={stats?.emissionsKgCo2e ?? null} icon={icon} fallback={unavailable} tone={index === 0 ? 'energy' : 'mobility'}>
-        {total && stats?.emissionsKgCo2e != null ? `${percent.format(stats.emissionsKgCo2e / total)} do total monitorado` : dashboard ? `${stats?.validCount ?? 0} registros calculados` : null}
+        {total && stats?.emissionsKgCo2e != null ? `${percent.format(stats.emissionsKgCo2e / total)} do total estimado` : dashboard ? `${stats?.validCount ?? 0} registros calculados` : null}
       </Metric>)}
       <Metric label="Registros pendentes" value={pending ?? null} icon="layers" fallback={loading ? 'Carregando…' : 'Indisponível'} tone="pending">
         <button className="link-button" onClick={() => goRecords(true)}>Ver registros</button>
       </Metric>
     </div>
-    {demonstration && <section className="panel chart-panel" aria-labelledby="demonstration-title">
-      <h2 id="demonstration-title">Demonstração acadêmica</h2>
-      <p className="muted">Estimativas com fatores sintéticos, fora dos totais ambientais.</p>
-      <dl className="detail-list">
-        <dt>Total sintético</dt>
-        <dd>{formatNumber(demonstration.emissionsKgCo2e)} kg CO₂e · {formatNumber(demonstration.activityCount)} {demonstration.activityCount === 1 ? 'registro' : 'registros'}</dd>
-        {demonstration.sources.map((source) => <Fragment key={source.category}>
-          <dt>{sourceName(source.category)}</dt>
-          <dd>{formatNumber(source.emissionsKgCo2e)} kg CO₂e</dd>
-        </Fragment>)}
-      </dl>
-    </section>}
     <div className="charts-grid">
       <section className="panel chart-panel">
         <h2>Evolução das emissões</h2>
@@ -70,7 +56,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
       </section>
       <section className="panel chart-panel">
         <h2>Composição por fonte</h2>
-        <p className="muted">Participação no total monitorado</p>
+        <p className="muted">Participação no total estimado</p>
         <div className="composition">
           <div className={`donut ${total && total > 0 ? 'has-data' : ''}`} style={{ '--energy-share': `${total ? (sourceValues[0].stats?.emissionsKgCo2e ?? 0) / total * 100 : 0}%` } as CSSProperties} aria-hidden="true">
             <div><strong>{total === null ? '—' : chartNumber.format(total)}</strong><span>kg CO₂e</span></div>
@@ -84,7 +70,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
         </div>
       </section>
     </div>
-    <Info>{dashboard?.coverageNote ?? 'O painel cobre as fontes e os períodos registrados.'} A comparação entre períodos depende de cobertura e metodologia compatíveis.</Info>
+    <Info>{dashboard?.coverageNote ?? 'Os totais e gráficos usam fatores de emissão fictícios para teste.'} A comparação entre períodos depende de cobertura e metodologia compatíveis.</Info>
     <div className="dashboard-footer">
       <button className="secondary-button" onClick={() => goRecords()}>Ver histórico</button>
       <button className="primary-button" onClick={goEnergy}><Icon name="plus"/>Registrar energia</button>

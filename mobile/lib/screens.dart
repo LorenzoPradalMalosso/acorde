@@ -450,7 +450,7 @@ extension _Screens on _AuthenticationScreenState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _heading(
-                  'Suas emissões registradas',
+                  'Suas estimativas de teste',
                   _theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
@@ -469,8 +469,6 @@ extension _Screens on _AuthenticationScreenState {
                 Text(
                   latest == null
                       ? 'Consulte o estado dos seus registros.'
-                      : latest['synthetic'] == true
-                      ? 'Demonstração sintética · ${_period(latest)}'
                       : _period(latest),
                   style: TextStyle(color: _colors.onSecondaryContainer),
                 ),
@@ -694,7 +692,7 @@ extension _Screens on _AuthenticationScreenState {
                 _heading('Cálculo automático', _theme.textTheme.titleMedium),
                 const SizedBox(height: 4),
                 const Text(
-                  'A estimativa usa um fator compatível com a modalidade. Caminhada e bicicleta sem motor têm zero operacional direto. O ciclo de vida fica fora da estimativa.',
+                  'A estimativa usa um fator fictício por modalidade. Caminhada e bicicleta sem motor têm zero operacional direto. O ciclo de vida fica fora da estimativa.',
                 ),
               ],
             ),
@@ -804,10 +802,6 @@ extension _Screens on _AuthenticationScreenState {
                 _emissions(item['emissionsKgCo2e']),
                 style: _theme.textTheme.titleLarge,
               ),
-              if (item['synthetic'] == true)
-                const Text(
-                  'Demonstração sintética. Fora dos totais ambientais.',
-                ),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 10,

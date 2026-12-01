@@ -34,8 +34,8 @@ FROM fatores_emissao
 ORDER BY categoria, regiao, valido_desde DESC;
 ```
 
-- Confira se existe fator `APROVADO` para a rede elétrica ou modalidade, combustível aplicável, unidade e período completo. Consulte a [metodologia do catálogo](metodologia-carbono.md). `RASCUNHO`, `LEGADO` e `RETIRADO` não entram em novos cálculos. As fixtures `TESTE` entram somente no modo de demonstração habilitado.
-- Após a aprovação, abra **Histórico → Ver revisões** com a conta que criou o registro e clique em **Recalcular estimativa**. Se a justificativa pedir rede, modalidade, combustível ou ocupação, use **Corrigir dados**. A revisão original permanece no histórico e uma repetição do mesmo recálculo reaproveita o resultado.
+- Confira a presença dos oito fatores do lote `DEMO-ACADEMICA-2` com status `TESTE`. O cálculo atual usa esse lote para todas as organizações. [Metodologia do catálogo](metodologia-carbono.md)
+- Se a justificativa pedir rede ou modalidade, use **Histórico → Ver revisões → Corrigir dados** com a conta que criou o registro. **Recalcular estimativa** reaproveita a atividade e preserva as revisões anteriores.
 
 ## Atualização no Render, Neon e Vercel
 
@@ -44,12 +44,10 @@ Quando a revisão com a V5 chegar a `main`, o fluxo de deploy existente deve ini
 | Variável adicional no Render | Valor e uso |
 |---|---|
 | `ACORDE_FACTOR_OPERATOR_MEMBER_IDS` | Opcional. UUIDs de vínculos de gestores curadores, separados por vírgula. Sem valor, a curadoria fica fechada e as consultas continuam funcionando. Use `memberId` de `GET /api/auth/me`. |
-| `ACORDE_ACADEMIC_DEMO_ENABLED` | Opcional, padrão `false`. Defina `true` para habilitar a demonstração. |
-| `ACORDE_ACADEMIC_DEMO_ORGANIZATION_IDS` | Obrigatória quando a demonstração estiver habilitada. UUIDs separados por vírgula, somente de organizações dedicadas a testes. Use `organizationId` de `GET /api/auth/me` enquanto autenticado na organização correspondente. |
 
-O uso ambiental com fatores já aprovados dispensa variáveis novas. Para importar ou aprovar pela primeira vez, configure somente a variável de curadoria. Para usar a demonstração, configure as duas variáveis acadêmicas no Render e reinicie pelo fluxo normal de deploy. A partida cadastra o lote `DEMO-ACADEMICA-2` de forma idempotente e preserva os fatores e revisões anteriores. O cálculo de energia aceita qualquer rede válida. Para deslocamento, basta usar uma modalidade suportada. A estimativa sintética por passageiro-km calcula com ou sem combustível e ocupação. No histórico e no dashboard ela aparece como demonstração, fora do total ambiental. A configuração `local-demo` continua reservada ao ambiente local.
+O cálculo de teste dispensa variáveis de ambiente adicionais. `ACORDE_ACADEMIC_DEMO_ENABLED` e `ACORDE_ACADEMIC_DEMO_ORGANIZATION_IDS` deixaram de ser lidas pela API. A partida cadastra o lote `DEMO-ACADEMICA-2` de forma idempotente. Registros pendentes e cálculos legados com fator não sintético são recalculados com os dados disponíveis. A API preserva as versões anteriores e agrega os resultados fictícios vigentes no dashboard principal. O perfil `local-demo` continua disponível para criar contas locais de exemplo em banco vazio.
 
-No banco alvo, confira a aplicação da V5 no `flyway_schema_history` e valide login, consulta do catálogo e recálculo de um registro autorizado. O deploy cria a estrutura automaticamente. O [procedimento de importação e aprovação](metodologia-carbono.md#carga-controlada) orienta a carga real pelo backend, com o Neon já conectado.
+No banco alvo, confira a V5 no `flyway_schema_history` e valide login, consulta do catálogo e cadastro de uma atividade. Um consumo de 100 kWh deve aparecer no dashboard da organização como estimativa de teste de 10 kg CO₂e. O [procedimento de importação e aprovação](metodologia-carbono.md#carga-controlada) mantém a preparação de fatores para uso futuro.
 
 ## Backup e recuperação — procedimento a validar no ambiente
 

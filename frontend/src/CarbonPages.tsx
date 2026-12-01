@@ -94,7 +94,7 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
       const record = await readJson<Activity>(await request(path, jsonBody('POST', activity)))
       const message = record.emissionsKgCo2e === null
         ? `Registro salvo com cálculo pendente. ${record.justification ?? ''}`.trim()
-        : `${record.synthetic ? 'Estimativa sintética de demonstração' : 'Estimativa registrada'} — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
+        : `Estimativa de teste registrada — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
       idempotencyKey.current = null
       form.reset()
       setFormVersion((version) => version + 1)
@@ -130,8 +130,8 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
         <span className="metric-icon"><Icon name="info"/></span>
         <h2>Cálculo automático</h2>
         <p>{commute
-          ? 'A estimativa usa a modalidade e, quando aplicável, o combustível e a ocupação. Caminhada e bicicleta sem motor têm zero operacional direto.'
-          : 'Informe a rede que forneceu a eletricidade. Um fator precisa cobrir todo o período do consumo.'}</p>
+          ? 'A estimativa de teste usa distância, dias e o fator da modalidade. Caminhada e bicicleta sem motor têm zero operacional direto.'
+          : 'Informe a rede que forneceu a eletricidade. O cálculo usa um fator fictício por kWh.'}</p>
         <div className="calc-equation">E = Q × FE</div>
         <p>Sem fator compatível, o registro permanece pendente.</p>
       </aside>
@@ -159,8 +159,8 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
 
   return <>
     <PageHeading title="Histórico" description={registerCommute
-      ? 'Consulte seus deslocamentos e as estimativas de emissão.'
-      : 'Consulte os registros de mobilidade e energia elétrica da organização e suas estimativas de emissão.'}>
+      ? 'Consulte seus deslocamentos e as estimativas com fatores fictícios.'
+      : 'Consulte os registros da organização e suas estimativas com fatores fictícios.'}>
       {registerCommute && <button className="primary-button" onClick={registerCommute}><Icon name="plus"/>Registrar deslocamento</button>}
       <button className="secondary-button" onClick={reload} disabled={loading}><Icon name="refresh"/>Atualizar</button>
     </PageHeading>
@@ -186,8 +186,7 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
             <td>{formatDate(item.periodStart)} a {formatDate(item.periodEnd)}</td>
             <td>{formatNumber(item.quantity)} {item.unit}</td>
             <td><Status state={item.state}/></td>
-            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}
-              {item.synthetic && <div className="muted">Demonstração sintética</div>}</td>
+            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}</td>
             <td><button className="link-button" onClick={() => setSelected(item)}>Ver revisões</button></td>
           </tr>)}</tbody>
         </table>
@@ -229,7 +228,6 @@ type Calculation = {
   factorBoundary?: string
   factorGases?: string
   factorMethod?: string
-  synthetic?: boolean
   roundTripDistanceKm?: number
   commutingDays?: number
 }
@@ -273,7 +271,7 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
       setEditing(false)
       setNotice(updated.emissionsKgCo2e === null
         ? updated.justification ?? 'O cálculo continua pendente.'
-        : `${updated.synthetic ? 'Estimativa sintética de demonstração' : 'Estimativa atualizada'} — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
+        : `Estimativa de teste atualizada — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
     } catch (reason) {
       setReprocessError(errorMessage(reason))
     } finally {
@@ -320,7 +318,6 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
       : revisions.length === 0 ? <p>{activity.justification ?? 'Nenhuma revisão disponível.'}</p>
       : revisions.map((revision) => <section className="revision-card" key={revision.revision}>
         <div className="card-heading"><h3>Revisão {revision.revision}{revision.current ? ' · vigente' : ''}</h3><Status state={revision.state}/></div>
-        {revision.synthetic && <p className="muted">Demonstração acadêmica com fator sintético. Fora dos totais ambientais.</p>}
         {revision.emissionsKgCo2e !== null && <p><strong>{formatNumber(revision.emissionsKgCo2e)} kg CO₂e</strong></p>}
         {revision.factorId && <dl className="detail-list">
           <dt>Fator</dt><dd>{revision.factorValue === null ? '—' : formatNumber(revision.factorValue)} kg CO₂e / {revision.factorActivityUnit}</dd>
@@ -399,7 +396,7 @@ export function FactorsPage({ request }: { request: Request }) {
   }
 
   return <>
-    <PageHeading title="Fatores de emissão" description="Consulte o catálogo por fonte, região e data de validade."/>
+    <PageHeading title="Fatores de emissão" description="Consulte os fatores fictícios usados nos cálculos por fonte, região e data."/>
     <form className="panel data-form" onSubmit={(event) => void search(event)}>
       <fieldset className="form-grid factor-filters" disabled={busy}>
         <div className="field">
@@ -509,12 +506,12 @@ function FactorCatalogAdmin({ request }: { request: Request }) {
       if (!response.ok) await readJson(response)
       form.reset()
       setOffset(0)
-      return action === 'approve' ? 'Fator aprovado e disponível para cálculo.' : 'Fator retirado do catálogo ativo.'
+      return action === 'approve' ? 'Fator aprovado para uso futuro.' : 'Fator retirado da curadoria.'
     })
   }
 
   return <section aria-labelledby="catalog-admin-title" className="panel factor-card">
-    <h2 id="catalog-admin-title">Curadoria do catálogo</h2>
+    <h2 id="catalog-admin-title">Curadoria para uso futuro</h2>
     <form className="data-form" onSubmit={upload}>
       <fieldset className="form-grid" disabled={busy}>
         <label className="field">Manifesto de fatores<input type="file" name="manifest" accept=".json,application/json" required/></label>

@@ -1,6 +1,6 @@
 # Iniciar o Acorde 2.0 para testes
 
-Este tutorial prepara o ambiente local e inicia API, Web e Mobile do MVP Acorde 2.0. O perfil `local-demo` carrega contas fictícias e fatores sintéticos identificados como dados de teste, somente para demonstração local.
+Este tutorial prepara o ambiente local e inicia API, Web e Mobile do MVP Acorde 2.0. A API usa fatores fictícios de teste em todas as organizações. O perfil `local-demo` carrega contas de exemplo em um banco local vazio.
 
 ## Pré-requisitos
 
@@ -66,7 +66,7 @@ Abra o endereço exibido pelo Vite, normalmente <http://localhost:5173>. O Vite 
 
 ## 4. Carregar contas fictícias de teste
 
-O perfil de demonstração cria duas organizações, cada uma com um gestor e um colaborador, somente se as tabelas de organizações, usuários e membros estiverem vazias. Se o banco já contiver esses dados, não os altera nem acrescenta fatores. Em um banco novo, se o catálogo também estiver vazio, insere dois fatores sintéticos BR-SP, rotulados com fonte `SINTÉTICO` e versão `TESTE-LOCAL-1`. Esses valores permitem percorrer a jornada e não representam fatores ambientais reais; nunca use `local-demo` em produção.
+O perfil de demonstração cria duas organizações, cada uma com um gestor e um colaborador, se as tabelas de organizações, usuários e membros estiverem vazias. A API carrega o lote de fatores fictícios `DEMO-ACADEMICA-2` durante a inicialização, inclusive em bancos já populados.
 
 Defina `ACORDE_DEMO_PASSWORD` no `.env` como uma senha local de 12 a 72 bytes UTF-8. Ela será a senha de login das quatro contas fictícias; não é a senha do PostgreSQL. O script valida o tamanho sem exibir o valor. Não adicione essa senha ao Git:
 
@@ -93,7 +93,7 @@ Teste o isolamento entrando como gestor A e consultando a organização B; a API
 
 ### Conferir os cálculos da demonstração
 
-Use um banco dedicado à demonstração, por exemplo `DB_URL=jdbc:postgresql://localhost:5433/acorde_demo`. Ao iniciar a API, confirme no log o perfil `local-demo` e o nome do banco na linha do Flyway. O perfil semeia os fatores em um banco vazio. Um banco já populado com catálogo vazio continua sem fatores.
+Use um banco local dedicado ao teste, por exemplo `DB_URL=jdbc:postgresql://localhost:5433/acorde_demo`. Ao iniciar a API, confirme no log o perfil `local-demo` caso queira usar as contas de exemplo.
 
 1. Na Web, entre como `gestor-a@acorde.local` e registre **100 kWh** em Energia elétrica. Use a região `BR-SP` e um período contido entre 01/01/2020 e 31/12/2030. O resultado sintético esperado é **10 kg CO₂e**.
 2. Entre como `colaborador-a@acorde.local` e registre o deslocamento uma vez. Na Web, use **Registrar deslocamento** no menu lateral. No Mobile, use **Registros → Registrar deslocamento**. Informe **20 km** de ida e volta durante **5 dias**, com a mesma região e período. O resultado sintético esperado é **5 kg CO₂e**.

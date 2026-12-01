@@ -12,14 +12,10 @@ public record DashboardSummary(
         BigDecimal emissionsKgCo2e,
         List<SourceSummary> sources,
         List<PeriodSummary> periods,
-        String coverageNote,
-        DemonstrationSummary demonstration) {
+        String coverageNote) {
     public record SourceSummary(String category, long activityCount, long validCount,
                                 long pendingCount, BigDecimal emissionsKgCo2e) {}
 
     public record PeriodSummary(LocalDate periodStart, LocalDate periodEnd, long activityCount,
                                 long validCount, long pendingCount, BigDecimal emissionsKgCo2e) {}
-
-    public record DemonstrationSummary(long activityCount, BigDecimal emissionsKgCo2e,
-                                       List<SourceSummary> sources) {}
 }

@@ -30,8 +30,6 @@ server:
 acorde:
   factors:
     operator-member-ids: ${ACORDE_FACTOR_OPERATOR_MEMBER_IDS:}
-    academic-demo-enabled: ${ACORDE_ACADEMIC_DEMO_ENABLED:false}
-    academic-demo-organization-ids: ${ACORDE_ACADEMIC_DEMO_ORGANIZATION_IDS:}
   demo:
     password: ${ACORDE_DEMO_PASSWORD:}
   security:

@@ -26,14 +26,13 @@ public class DashboardService {
                 ), agregados AS (
                     SELECT a.categoria,
                            COUNT(*) AS atividades,
-                           COUNT(*) FILTER (WHERE a.estado = 'VALIDA') AS validas,
+                           COUNT(*) FILTER (WHERE f.sintetico) AS validas,
                            COUNT(*) FILTER (WHERE a.estado = 'PENDENTE') AS pendentes,
-                           SUM(r.resultado_kg_co2e) FILTER (WHERE r.vigente = TRUE AND r.estado = 'VALIDA') AS emissao
+                           SUM(r.resultado_kg_co2e) FILTER (WHERE f.sintetico) AS emissao
                     FROM atividades_emissoras a
-                    LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE
+                    LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE AND r.estado = 'VALIDA'
                     LEFT JOIN fatores_emissao f ON f.id = r.fator_id
                     WHERE a.organizacao_id = ?
-                      AND NOT COALESCE(f.sintetico, FALSE)
                       AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
                       AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
                     GROUP BY a.categoria
@@ -50,14 +49,13 @@ public class DashboardService {
         List<DashboardSummary.PeriodSummary> periods = jdbc.query("""
                 SELECT a.periodo_inicio, a.periodo_fim,
                        COUNT(*) AS atividades,
-                       COUNT(*) FILTER (WHERE a.estado = 'VALIDA') AS validas,
+                       COUNT(*) FILTER (WHERE f.sintetico) AS validas,
                        COUNT(*) FILTER (WHERE a.estado = 'PENDENTE') AS pendentes,
-                       SUM(r.resultado_kg_co2e) FILTER (WHERE r.vigente = TRUE AND r.estado = 'VALIDA') AS emissao
+                       SUM(r.resultado_kg_co2e) FILTER (WHERE f.sintetico) AS emissao
                 FROM atividades_emissoras a
-                LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE
+                LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE AND r.estado = 'VALIDA'
                 LEFT JOIN fatores_emissao f ON f.id = r.fator_id
                 WHERE a.organizacao_id = ?
-                  AND NOT COALESCE(f.sintetico, FALSE)
                   AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
                   AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
                 GROUP BY a.periodo_inicio, a.periodo_fim
@@ -82,29 +80,6 @@ public class DashboardService {
         return new DashboardSummary(from, to, activityCount, pendingCount,
                 hasValidCalculation ? emissions : null,
                 List.copyOf(sources), List.copyOf(periods),
-                "Os totais ambientais cobrem as fontes monitoradas. As estimativas sintéticas ficam na seção de demonstração.",
-                demonstrationSummary(organizationId, from, to));
-    }
-
-    private DashboardSummary.DemonstrationSummary demonstrationSummary(UUID organizationId, LocalDate from, LocalDate to) {
-        var sources = jdbc.query("""
-                SELECT a.categoria, COUNT(*) AS atividades, SUM(r.resultado_kg_co2e) AS emissao
-                FROM atividades_emissoras a
-                JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE AND r.estado = 'VALIDA'
-                JOIN fatores_emissao f ON f.id = r.fator_id AND f.sintetico = TRUE
-                WHERE a.organizacao_id = ?
-                  AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
-                  AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
-                GROUP BY a.categoria
-                ORDER BY a.categoria
-                """, (rs, row) -> {
-            long count = rs.getLong("atividades");
-            return new DashboardSummary.SourceSummary(rs.getString("categoria"), count, count, 0, rs.getBigDecimal("emissao"));
-        }, organizationId, from, from, to, to);
-        if (sources.isEmpty()) return null;
-        return new DashboardSummary.DemonstrationSummary(
-                sources.stream().mapToLong(DashboardSummary.SourceSummary::activityCount).sum(),
-                sources.stream().map(DashboardSummary.SourceSummary::emissionsKgCo2e).reduce(BigDecimal.ZERO, BigDecimal::add),
-                sources);
+                "Os totais e gráficos usam fatores de emissão fictícios para teste.");
     }
 }
