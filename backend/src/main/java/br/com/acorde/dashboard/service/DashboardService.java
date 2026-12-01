@@ -3,11 +3,12 @@ package br.com.acorde.dashboard.service;
 import br.com.acorde.dashboard.dto.DashboardSummary;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DashboardService {
@@ -17,6 +18,7 @@ public class DashboardService {
         this.jdbc = jdbc;
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public DashboardSummary summary(UUID organizationId, LocalDate from, LocalDate to) {
         List<DashboardSummary.SourceSummary> sources = jdbc.query("""
                 WITH categorias(categoria) AS (
@@ -80,6 +82,29 @@ public class DashboardService {
         return new DashboardSummary(from, to, activityCount, pendingCount,
                 hasValidCalculation ? emissions : null,
                 List.copyOf(sources), List.copyOf(periods),
-                "Total parcial das fontes monitoradas. O painel exclui estimativas sintéticas de demonstração.");
+                "Os totais ambientais cobrem as fontes monitoradas. As estimativas sintéticas ficam na seção de demonstração.",
+                demonstrationSummary(organizationId, from, to));
+    }
+
+    private DashboardSummary.DemonstrationSummary demonstrationSummary(UUID organizationId, LocalDate from, LocalDate to) {
+        var sources = jdbc.query("""
+                SELECT a.categoria, COUNT(*) AS atividades, SUM(r.resultado_kg_co2e) AS emissao
+                FROM atividades_emissoras a
+                JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE AND r.estado = 'VALIDA'
+                JOIN fatores_emissao f ON f.id = r.fator_id AND f.sintetico = TRUE
+                WHERE a.organizacao_id = ?
+                  AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
+                  AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
+                GROUP BY a.categoria
+                ORDER BY a.categoria
+                """, (rs, row) -> {
+            long count = rs.getLong("atividades");
+            return new DashboardSummary.SourceSummary(rs.getString("categoria"), count, count, 0, rs.getBigDecimal("emissao"));
+        }, organizationId, from, from, to, to);
+        if (sources.isEmpty()) return null;
+        return new DashboardSummary.DemonstrationSummary(
+                sources.stream().mapToLong(DashboardSummary.SourceSummary::activityCount).sum(),
+                sources.stream().map(DashboardSummary.SourceSummary::emissionsKgCo2e).reduce(BigDecimal.ZERO, BigDecimal::add),
+                sources);
     }
 }

@@ -578,7 +578,7 @@ class AuthenticationApiIntegrationTest {
     }
 
     @Test
-    void demoSeedIsIdempotentAndResultsAreScopedLabeledAndExcludedFromDashboard() throws Exception {
+    void demoSeedIsIdempotentAndDashboardShowsSyntheticResultsSeparately() throws Exception {
         academicDemo.run(null);
         academicDemo.run(null);
         org.junit.jupiter.api.Assertions.assertEquals(7,
@@ -594,9 +594,22 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[?(@.sintetico == true)]").isEmpty());
         String demoManager = login("gestor-b@example.test", PASSWORD, organizationBId);
+        mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(demoManager))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(energyRequest(UUID.randomUUID(), "2026-02-01", "2026-02-28", "100", "SIN")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.synthetic").value(true));
         mvc.perform(get("/api/dashboard").header("Authorization", bearer(demoManager)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.emissionsKgCo2e").doesNotExist())
-                .andExpect(jsonPath("$.activityCount").value(0));
+                .andExpect(jsonPath("$.activityCount").value(0))
+                .andExpect(jsonPath("$.demonstration.activityCount").value(6))
+                .andExpect(jsonPath("$.demonstration.emissionsKgCo2e").value(38))
+                .andExpect(jsonPath("$.demonstration.sources[1].category").value("ENERGIA_ELETRICA"))
+                .andExpect(jsonPath("$.demonstration.sources[1].emissionsKgCo2e").value(10));
+        mvc.perform(get("/api/dashboard?from=2026-03-01&to=2026-03-31").header("Authorization", bearer(demoManager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.demonstration").doesNotExist());
+        String regularManager = login("gestora-a@example.test", PASSWORD, organizationAId);
+        mvc.perform(get("/api/dashboard").header("Authorization", bearer(regularManager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.demonstration").doesNotExist());
     }
 
     private String registerCommute(String token, String mode, int expectedResult) throws Exception {
