@@ -45,3 +45,9 @@ Cobertura acrescentada: energia pendente sem fator, fatores sintéticos com resu
 - Testes de integração verificaram importação idempotente, rejeição de versões conflitantes, autorização da curadoria, aprovação contra sobreposição, reprocessamento sem revisão duplicada, alocação por ocupação, zero operacional e isolamento da demonstração por organização. O dashboard excluiu revisões sintéticas.
 - Web `npm run build` e `npm run lint` passaram. Flutter `analyze` passou sem problemas, `test` passou com 3 testes de widget e `flutter build apk --debug` gerou o APK. O manifesto candidato foi lido pelo script com `-ValidateOnly`.
 - A versão candidata permanece sujeita a P-003. Os resultados acima são do ambiente local isolado.
+
+## Cobertura da demonstração acadêmica (D-017)
+
+- `mvnw.cmd -B verify` passou com 34 testes e gerou o JAR usando PostgreSQL 18.6 isolado.
+- Os testes registraram energia em rede de teste com datas fora da validade do lote anterior e deslocamentos de todas as modalidades. Também verificaram cadastro com combustível e ocupação, zero operacional direto, reenvio idempotente e isolamento entre organizações. O dashboard atribuiu os resultados somente à seção acadêmica.
+- O build e o lint da Web, a análise do Flutter e os três testes de widget passaram.

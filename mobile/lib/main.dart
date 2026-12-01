@@ -449,7 +449,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         SnackBar(
           content: Text(
             created['synthetic'] == true
-                ? 'Estimativa sintética de demonstração.'
+                ? 'Estimativa sintética de demonstração: ${_emissions(created['emissionsKgCo2e'])}.'
                 : created['state'] == 'PENDENTE'
                 ? 'Deslocamento salvo. Cálculo pendente.'
                 : 'Deslocamento salvo.',

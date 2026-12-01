@@ -7,6 +7,7 @@ import br.com.acorde.carbono.dto.CalculationResponse;
 import br.com.acorde.carbono.dto.Transport;
 import br.com.acorde.calculos.EmissionCalculation;
 import br.com.acorde.fatores.repository.FactorRepository;
+import br.com.acorde.fatores.service.AcademicDemoFactors;
 import br.com.acorde.organizacoes.model.MemberRole;
 import br.com.acorde.organizacoes.repository.OrganizationMemberRepository;
 import br.com.acorde.platform.errors.ApiException;
@@ -44,11 +45,14 @@ public class CarbonActivityService {
     private final JdbcTemplate jdbc;
     private final FactorRepository factors;
     private final OrganizationMemberRepository members;
+    private final AcademicDemoFactors academicDemo;
 
-    public CarbonActivityService(JdbcTemplate jdbc, FactorRepository factors, OrganizationMemberRepository members) {
+    public CarbonActivityService(JdbcTemplate jdbc, FactorRepository factors, OrganizationMemberRepository members,
+                                 AcademicDemoFactors academicDemo) {
         this.jdbc = jdbc;
         this.factors = factors;
         this.members = members;
+        this.academicDemo = academicDemo;
     }
 
     @Transactional
@@ -148,7 +152,8 @@ public class CarbonActivityService {
             return new EmissionCalculation(null, null, null, "Informe uma modalidade de transporte suportada.");
         }
         var catalog = factors.findForCalculation(category, expectedScope(category), input.region(), input.mode(), organizationId);
-        return EmissionCalculation.evaluate(catalog, input.region(), input.mode(), input.fuel(),
+        String factorFuel = academicDemo.isEnabledFor(organizationId) ? null : input.fuel();
+        return EmissionCalculation.evaluate(catalog, input.region(), input.mode(), factorFuel,
                 input.occupancy(), input.quantity(), input.start(), input.end());
     }
 
