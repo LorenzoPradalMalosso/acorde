@@ -24,6 +24,10 @@
 | T-16 | Ação concluída | Estado operacional atualiza; conclusão não altera emissões sem novo dado | Passou na API — transição/autorização cobertas; cálculo de emissão não é ligado ao estado da ação |
 | T-17 | Falha de rede/API | Interface informa erro e permite recuperação sem duplicar envio | Parcial — handling/código de idempotência implementados; teste de falha E2E pendente |
 | T-18 | Uso por teclado, leitor de tela e contraste | Fluxos principais têm operação e feedback acessíveis | Não executado — precisa revisão manual nos clientes |
+| T-19 | Gestor cadastra colaborador ou gestor | API cria conta e vínculo ativo na própria organização; membro aparece na equipe e autentica com o perfil escolhido | Passou na API, na Web em Chrome e no teste Flutter de criação de gestor com API simulada |
+| T-20 | Cadastro sem permissão, com dados inválidos ou e-mail duplicado | API recusa a operação. Envios simultâneos com o mesmo e-mail criam uma única conta e um único vínculo | Passou na API em PostgreSQL 18.6 isolado. A Web exibiu o erro de e-mail duplicado no Chrome. |
+| T-21 | Cadastro público de empresa e primeiro gestor | A empresa e a conta são criadas com vínculo de gestor. O novo gestor entra e acessa apenas sua organização | Passou na API em PostgreSQL 18.6 isolado e na Web em Chrome |
+| T-22 | Cadastro de empresa com dados inválidos ou e-mail existente | A API recusa a requisição sem criar empresa, usuário ou vínculo adicionais | Passou na API em PostgreSQL 18.6 isolado |
 
 ## Método e dados de teste
 

@@ -1,6 +1,6 @@
 # Acorde 2.0 Mobile
 
-Aplicativo Flutter para colaboradores registrarem deslocamentos casa–trabalho, consultarem o próprio histórico e avançarem ações atribuídas. A API valida os dados e calcula emissões; o app não implementa fatores nem cálculos ambientais. A barra superior permite alternar entre tema claro e escuro. Sessões ficam em memória e exigem novo login após expiração ou reinício.
+Aplicativo Flutter para colaboradores registrarem deslocamentos casa–trabalho, consultarem o próprio histórico e avançarem ações atribuídas. Na tela de entrada, é possível cadastrar uma empresa e seu primeiro gestor. Em **Meu perfil → Membros da organização**, gestores podem cadastrar colaboradores e outros gestores. A API valida os dados e calcula emissões; o app não implementa fatores nem cálculos ambientais. A barra superior permite alternar entre tema claro e escuro. Sessões ficam em memória e exigem novo login após expiração ou reinício.
 
 ## Desenvolvimento
 

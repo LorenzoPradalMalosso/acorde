@@ -8,6 +8,7 @@ import { periodQuery } from './dashboard'
 import type { Dashboard, PeriodFilter } from './dashboard'
 import type { SourceFilter } from './format'
 import { AssignedActionsPage, GoalsActionsPage } from './GoalsActionsPage'
+import { MembersPage } from './MembersPage'
 import { Icon } from './ui'
 import type { IconName } from './ui'
 import './App.css'
@@ -22,6 +23,7 @@ const navigation = [
   { id: 'energia', label: 'Energia elétrica', icon: 'energy', role: 'GESTOR' },
   { id: 'fatores', label: 'Fatores de emissão', icon: 'layers', role: 'GESTOR' },
   { id: 'metas', label: 'Metas e ações', icon: 'goals', role: 'GESTOR' },
+  { id: 'equipe', label: 'Equipe', icon: 'team', role: 'GESTOR' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName; role: Session['profile']['role'] | null }[]
 
 type Section = typeof navigation[number]['id']
@@ -55,6 +57,7 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
 }) {
   const profile = session.profile
   const isManager = profile.role === 'GESTOR'
+  const membersPath = `/organizations/${profile.organizationId}/members`
   const [section, setSection] = useState<Section>(isManager ? 'dashboard' : 'mobilidade')
   const [pendingOnly, setPendingOnly] = useState(false)
   const [recordSource, setRecordSource] = useState<SourceFilter>('all')
@@ -96,14 +99,17 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   const fetchRecords = useCallback(async (signal: AbortSignal) => {
     return readJson<Activity[]>(await request('/carbon/activities', { signal }))
   }, [request])
+  const fetchMembers = useCallback(async (signal: AbortSignal) => {
+    return readJson<Member[]>(await request(membersPath, { signal }))
+  }, [membersPath, request])
   const fetchPlans = useCallback(async (signal: AbortSignal) => {
     const [goals, actions, members] = await Promise.all([
       request('/goals', { signal }).then(readJson<Goal[]>),
       request('/actions', { signal }).then(readJson<Action[]>),
-      request(`/organizations/${session.profile.organizationId}/members`, { signal }).then(readJson<Member[]>),
+      fetchMembers(signal),
     ])
     return { goals, actions, members }
-  }, [request, session.profile.organizationId])
+  }, [fetchMembers, request])
   const fetchAssignedActions = useCallback(async (signal: AbortSignal) => {
     return readJson<Action[]>(await request('/actions', { signal }))
   }, [request])
@@ -111,12 +117,14 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   const dashboard = useResource(isManager ? fetchDashboard : null)
   const records = useResource(fetchRecords)
   const plans = useResource(isManager ? fetchPlans : null)
+  const members = useResource(isManager && section === 'equipe' ? fetchMembers : null)
   const assignedActions = useResource(!isManager && section === 'acoes' ? fetchAssignedActions : null)
 
   function navigate(next: Section, pending = false, source: SourceFilter = 'all') {
     if (next !== section) focusHeading.current = true
     if (next === 'historico') records.reload()
     if (next === 'metas') plans.reload()
+    if (next === 'equipe') members.reload()
     if (next === 'acoes') assignedActions.reload()
     setSection(next)
     setPendingOnly(pending)
@@ -201,6 +209,10 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
           setNotice({ kind: 'success', text })
           plans.reload()
         }}/>}
+        {isManager && section === 'equipe' && <MembersPage request={request} path={membersPath} organizationName={profile.organizationName} members={members.data} loading={members.loading} listError={members.error} reload={members.reload} onCreated={() => {
+          members.reload()
+          plans.reload()
+        }}/>}
       </div>
     </main>
   </div>
@@ -236,6 +248,8 @@ function ThemeButton({ dark, toggleTheme }: ThemeProps) {
 }
 
 function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: (session: Session) => void; expired: boolean }) {
+  const [registering, setRegistering] = useState(false)
+  const [success, setSuccess] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -273,6 +287,38 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
     }
   }
 
+  async function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const fields = new FormData(event.currentTarget)
+    const password = String(fields.get('password'))
+    const organizationName = String(fields.get('organizationName')).trim()
+    const managerName = String(fields.get('managerName')).trim()
+    if (!organizationName || !managerName || !password.trim() || new TextEncoder().encode(password).length > 72) {
+      setError('Confira os nomes e use uma senha com até 72 bytes.')
+      return
+    }
+    if (password !== fields.get('confirmPassword')) {
+      setError('As senhas informadas não coincidem.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const newEmail = String(fields.get('email')).trim()
+      const response = await fetch(api + '/organizations', jsonBody('POST', { organizationName, managerName, email: newEmail, password }))
+      if (!response.ok) await readJson(response)
+      setEmail(newEmail)
+      setPassword('')
+      setRegistering(false)
+      setSuccess('Empresa cadastrada. Entre com seu e-mail e senha de gestor.')
+    } catch (reason) {
+      setError(errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return <main className="login-shell">
     <section className="login-visual" aria-label="Acorde">
       <div className="login-brand">
@@ -282,7 +328,26 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
     </section>
     <section className="login-form-side">
       <div className="login-theme"><ThemeButton dark={dark} toggleTheme={toggleTheme}/></div>
-      <form className="panel login-form" onSubmit={(event) => void submit(event)}>
+      {registering ? <form className="panel login-form" onSubmit={(event) => void register(event)}>
+        <img className="compact-brand" src={dark ? inverseBrand : brand} alt="Acorde"/>
+        <div><h1>Cadastrar empresa</h1><p>Crie a empresa e sua conta de gestor.</p></div>
+        <fieldset disabled={busy}>
+          <label htmlFor="register-company">Nome da empresa</label>
+          <input id="register-company" name="organizationName" maxLength={160} required/>
+          <label htmlFor="register-name">Nome do gestor</label>
+          <input id="register-name" name="managerName" autoComplete="name" maxLength={160} required/>
+          <label htmlFor="register-email">E-mail do gestor</label>
+          <input id="register-email" name="email" type="email" autoComplete="email" maxLength={255} required/>
+          <label htmlFor="register-password">Senha</label>
+          <input id="register-password" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required aria-describedby="register-password-help"/>
+          <small id="register-password-help">Use pelo menos 12 caracteres e até 72 bytes.</small>
+          <label htmlFor="register-confirm">Confirmar senha</label>
+          <input id="register-confirm" name="confirmPassword" type="password" autoComplete="new-password" required/>
+        </fieldset>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button className="primary-button" disabled={busy}>{busy ? 'Cadastrando…' : 'Cadastrar empresa'}</button>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRegistering(false); setError('') }}>Voltar ao login</button>
+      </form> : <form className="panel login-form" onSubmit={(event) => void submit(event)}>
         <img className="compact-brand" src={dark ? inverseBrand : brand} alt="Acorde"/>
         <div><h1>Acesse sua conta</h1><p>Entre para acessar o Acorde pela sua organização.</p></div>
         <fieldset disabled={busy}>
@@ -308,8 +373,10 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
           </>}
         </fieldset>
         {error && <div className="form-error" role="alert">{error}</div>}
+        {success && <div className="notice success" role="status">{success}</div>}
         <button className="primary-button" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-      </form>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => { setRegistering(true); setError(''); setSuccess('') }}>Cadastrar empresa</button>
+      </form>}
     </section>
   </main>
 }

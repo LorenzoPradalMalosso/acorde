@@ -8,6 +8,7 @@ const symbols = {
   car: <><path d="m5 11 2-5h10l2 5m-13 8v2m12-2v2"/><rect x="3" y="11" width="18" height="8" rx="2"/><path d="M7 15h.01M17 15h.01"/></>,
   layers: <><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
   goals: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m12 12 8-8m-3 0h3v3"/></>,
+  team: <><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2m1-15a3 3 0 0 1 0 6m1 2a5 5 0 0 1 4 5v2"/></>,
   building: <><path d="M3 21h18M5 21V9h6v12m0-12V4h8v17M8 12h.01M8 16h.01M14 8h2m-2 4h2m-2 4h2"/></>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></>,
   moon: <path d="M20.9 14.3A9 9 0 0 1 9.7 3.1 9 9 0 1 0 20.9 14.3Z"/>,
