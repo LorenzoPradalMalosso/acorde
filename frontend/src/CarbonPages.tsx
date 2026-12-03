@@ -73,10 +73,25 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
   const commute = kind === 'commute'
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
+  const [region, setRegion] = useState('SIN')
+  const [energyFactors, setEnergyFactors] = useState<Factor[] | null>(null)
+  const [factorError, setFactorError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [formVersion, setFormVersion] = useState(0)
   const idempotencyKey = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (commute || !start || !region.trim()) return
+    const controller = new AbortController()
+    const query = new URLSearchParams({ category: 'ENERGIA_ELETRICA', region: region.trim(), date: start })
+    void request('/factors?' + query, { signal: controller.signal }).then(readJson<Factor[]>).then((factors) => {
+      if (!controller.signal.aborted) { setEnergyFactors(factors); setFactorError('') }
+    }).catch(() => {
+      if (!controller.signal.aborted) { setEnergyFactors(null); setFactorError('Não foi possível consultar os fatores disponíveis.') }
+    })
+    return () => controller.abort()
+  }, [commute, start, region, request])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -100,6 +115,8 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
       setFormVersion((version) => version + 1)
       setStart('')
       setEnd('')
+      setRegion('SIN')
+      setEnergyFactors(null)
       onCreated(message)
     } catch (error) {
       setError(errorMessage(error))
@@ -119,10 +136,16 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
         <div className="form-title"><span className="metric-icon"><Icon name={commute ? 'car' : 'energy'}/></span><div><h2>Novo registro</h2><p className="muted">Campos com * são obrigatórios.</p></div></div>
         <fieldset className="form-grid" disabled={busy}>
           {commute ? <TransportFields key={formVersion}/> : <label className="field">Consumo (kWh) *<input name="consumption" type="number" min="0.000001" step="0.000001" required placeholder="Ex.: 1250,5"/></label>}
-          <label className="field">{commute ? 'Região' : 'Rede elétrica'} *<input name="region" required maxLength={160} placeholder={commute ? 'Ex.: BR-SP' : 'Ex.: SIN'}/></label>
-          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => setStart(event.target.value)} max={end || undefined}/></label>
+          {commute ? <label className="field">Região *<input name="region" required maxLength={160} placeholder="Ex.: BR-SP"/></label> :
+            <label className="field">Rede elétrica *<input name="region" required maxLength={160} value={region} onChange={(event) => { setRegion(event.target.value); setEnergyFactors(null) }}/></label>}
+          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => { setStart(event.target.value); setEnergyFactors(null) }} max={end || undefined}/></label>
           <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || undefined}/></label>
         </fieldset>
+        {!commute && <div className="info-banner" aria-live="polite"><Icon name="info"/><div>
+          <strong>Fator disponível para a rede e data inicial</strong>
+          {!start || !region.trim() ? <p>Informe a rede e o início do período para consultar.</p> : factorError ? <p>{factorError}</p> : energyFactors === null ? <p>Consultando fatores…</p> : energyFactors.length === 0 ? <p>Nenhum fator disponível para esta rede e data.</p> : <ul>{energyFactors.map((factor) => <li key={factor.id}>{factor.fonte} · {formatNumber(factor.valor)} kg CO₂e/kWh · válido a partir de {formatDate(factor.valido_desde)}{factor.valido_ate ? ` até ${formatDate(factor.valido_ate)}` : ''}</li>)}</ul>}
+          <p>O fator deve cobrir todo o período informado. Os fatores listados são sintéticos para teste.</p>
+        </div></div>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="form-actions"><button className="primary-button" disabled={busy}>{busy ? 'Salvando…' : 'Salvar registro'}</button></div>
       </form>
