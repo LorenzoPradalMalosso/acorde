@@ -21,6 +21,26 @@ const fuels = {
   GNV: 'GNV', ELETRICO: 'Eletricidade', HIDROGENIO: 'Hidrogênio',
 }
 
+function EnergyRegionSelect({ request, value, onChange }: { request: Request; value: string; onChange: (value: string) => void }) {
+  const [regions, setRegions] = useState<string[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    void request('/factors/energy-regions', { signal: controller.signal }).then(readJson<string[]>)
+      .then((items) => { if (!controller.signal.aborted) setRegions(items) })
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
+    return () => controller.abort()
+  }, [request])
+  return <label className="field">Rede elétrica *
+    <select name="region" required value={regions.includes(value) ? value : ''} onChange={(event) => onChange(event.target.value)}>
+      <option value="">Selecione uma rede</option>
+      {value && !regions.includes(value) && <option value={value} disabled>{value} · indisponível</option>}
+      {regions.map((region) => <option value={region} key={region}>{region}</option>)}
+    </select>
+    {error && <span role="alert">{error}</span>}
+  </label>
+}
+
 function TransportFields({ inputs }: { inputs?: ActivityInputs | null }) {
   const [mode, setMode] = useState(inputs?.mode ?? '')
   const motorized = mode !== '' && mode !== 'BICICLETA' && mode !== 'A_PE'
@@ -140,7 +160,7 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
         <fieldset className="form-grid" disabled={busy}>
           {commute ? <TransportFields key={formVersion}/> : <label className="field">Consumo (kWh) *<input name="consumption" type="number" min="0.000001" step="0.000001" required placeholder="Ex.: 1250,5"/></label>}
           {commute ? <label className="field">Região *<input name="region" required maxLength={160} placeholder="Ex.: BR-SP"/></label> :
-            <label className="field">Rede elétrica *<input name="region" required maxLength={160} value={region} onChange={(event) => { setRegion(event.target.value); setEnergyFactors(null); setSelectedFactor('') }}/></label>}
+            <EnergyRegionSelect request={request} value={region} onChange={(value) => { setRegion(value); setEnergyFactors(null); setSelectedFactor('') }}/>}
           <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => { setStart(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} max={end || undefined}/></label>
           <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => { setEnd(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} min={start || undefined}/></label>
         </fieldset>
@@ -272,6 +292,7 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
   const [reprocessing, setReprocessing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [editRegion, setEditRegion] = useState(activity.inputs?.region ?? '')
   const commute = activity.category === 'DESLOCAMENTO'
 
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -348,7 +369,7 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
       <fieldset className="form-grid" disabled={reprocessing}>
         {commute ? <TransportFields inputs={activity.inputs}/> :
           <label className="field">Consumo (kWh)<input name="consumption" type="number" min="0.000001" step="0.000001" defaultValue={activity.quantity} required/></label>}
-        <label className="field">{commute ? 'Região' : 'Rede elétrica'}<input name="region" maxLength={160} defaultValue={activity.inputs.region ?? ''} required/></label>
+        {commute ? <label className="field">Região<input name="region" maxLength={160} defaultValue={activity.inputs.region ?? ''} required/></label> : <EnergyRegionSelect request={request} value={editRegion} onChange={setEditRegion}/>}
         <label className="field">Início do período<input name="periodStart" type="date" defaultValue={activity.periodStart} required/></label>
         <label className="field">Fim do período<input name="periodEnd" type="date" defaultValue={activity.periodEnd} required/></label>
       </fieldset>
@@ -410,16 +431,19 @@ export function FactorsPage({ request }: { request: Request }) {
   const [factors, setFactors] = useState<Factor[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [canManage, setCanManage] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [showAdd, setShowAdd] = useState(false)
+  const [allFactors, setAllFactors] = useState<ManagedFactor[] | null>(null)
+  const [catalogRevision, setCatalogRevision] = useState(0)
 
   useEffect(() => {
+    if (!showAll) return
     const controller = new AbortController()
-    void request('/factors/manage/access', { signal: controller.signal })
-      .then(readJson<{ canManage: boolean }>)
-      .then((access) => { if (!controller.signal.aborted) setCanManage(access.canManage) })
-      .catch(() => { if (!controller.signal.aborted) setCanManage(false) })
+    void request('/factors/catalog', { signal: controller.signal }).then(readJson<ManagedFactor[]>)
+      .then((items) => { if (!controller.signal.aborted) setAllFactors(items) })
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
     return () => controller.abort()
-  }, [request])
+  }, [request, showAll, catalogRevision])
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -442,7 +466,19 @@ export function FactorsPage({ request }: { request: Request }) {
   }
 
   return <>
-    <PageHeading title="Fatores de emissão" description="Consulte os fatores fictícios usados nos cálculos por fonte, região e data."/>
+    <PageHeading title="Fatores de emissão" description="Consulte o catálogo e cadastre fatores para revisão.">
+      <button type="button" className="secondary-button" aria-pressed={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? 'Ocultar fatores' : 'Ver todos os fatores'}</button>
+      <button type="button" className="primary-button" aria-pressed={showAdd} onClick={() => setShowAdd(!showAdd)}>{showAdd ? 'Fechar cadastro' : 'Adicionar fator'}</button>
+      <a className="secondary-button" href="#catalog-admin-title">Revisar e aprovar</a>
+    </PageHeading>
+    {showAdd && <FactorAddForm request={request} onAdded={() => { setCatalogRevision((value) => value + 1); setShowAll(true) }}/>}
+    {showAll && <section className="panel factor-card" aria-labelledby="all-factors-title">
+      <h2 id="all-factors-title">Todos os fatores cadastrados</h2>
+      {allFactors === null ? <p role="status">Carregando fatores…</p> : allFactors.length === 0 ? <p>Nenhum fator cadastrado.</p> : allFactors.map((factor) => <article className="revision-card" key={factor.id}>
+        <div className="card-heading"><h3>{factor.fonte} · {factor.versao}</h3><span className="status">{factor.status}</span></div>
+        <FactorDetails factor={factor}/>
+      </article>)}
+    </section>}
     <form className="panel data-form" onSubmit={(event) => void search(event)}>
       <fieldset className="form-grid factor-filters" disabled={busy}>
         <div className="field">
@@ -460,8 +496,61 @@ export function FactorsPage({ request }: { request: Request }) {
       <div className="card-heading"><h2>{factor.fonte}</h2><span className="status">Versão {factor.versao}</span></div>
       <FactorDetails factor={factor}/>
     </article>)}
-    {canManage && <FactorCatalogAdmin request={request}/>}
+    <FactorCatalogAdmin request={request} revision={catalogRevision} onChanged={() => setCatalogRevision((value) => value + 1)}/>
   </>
+}
+
+function FactorAddForm({ request, onAdded }: { request: Request; onAdded: () => void }) {
+  const [category, setCategory] = useState('ENERGIA_ELETRICA')
+  const [unit, setUnit] = useState('passageiro-km')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const energy = category === 'ENERGIA_ELETRICA'
+    const factor = {
+      id: crypto.randomUUID(), category, region: String(fields.get('region')).trim(),
+      unit: energy ? 'kWh' : unit, value: fields.get('value'),
+      validFrom: fields.get('validFrom'), validTo: fields.get('validTo'),
+      source: String(fields.get('source')).trim(), sourceUrl: String(fields.get('sourceUrl')).trim(),
+      sourceReference: String(fields.get('sourceReference')).trim(), version: String(fields.get('version')).trim(),
+      gases: String(fields.get('gases')).trim(), assumptions: String(fields.get('assumptions')).trim(),
+      method: energy ? 'LOCATION_BASED' : unit === 'passageiro-km' ? 'DISTANCIA_PASSAGEIRO' : 'DISTANCIA_VEICULO_ALOCADA',
+      ...(!energy && { mode: fields.get('mode'), fuel: fields.get('fuel') || null }),
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await readJson(await request('/factors/manage/imports', jsonBody('POST', { schemaVersion: 1, batch: `CADASTRO-${factor.id}`, factors: [factor] })))
+      form.reset()
+      setNotice('Fator cadastrado como rascunho para revisão e aprovação.')
+      onAdded()
+    } catch (reason) { setError(errorMessage(reason)) } finally { setBusy(false) }
+  }
+  return <form className="panel data-form" onSubmit={(event) => void submit(event)}>
+    <h2>Adicionar fator</h2><p className="muted">O fator será enviado para revisão antes de ser usado nos cálculos.</p>
+    <fieldset className="form-grid" disabled={busy}>
+      <label className="field">Fonte de emissão<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="ENERGIA_ELETRICA">Energia elétrica</option><option value="DESLOCAMENTO">Deslocamento</option></select></label>
+      <label className="field">Rede ou região<input name="region" maxLength={160} required placeholder="Ex.: SIN"/></label>
+      {category === 'DESLOCAMENTO' && <>
+        <label className="field">Modalidade<select name="mode">{Object.entries(commuteModes).filter(([code]) => code !== 'A_PE' && code !== 'BICICLETA').map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+        <label className="field">Combustível ou propulsão<select name="fuel"><option value="">Não informado</option>{Object.entries(fuels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+        <label className="field">Unidade<select value={unit} onChange={(event) => setUnit(event.target.value)}><option value="passageiro-km">passageiro-km</option><option value="veiculo-km">veículo-km</option></select></label>
+      </>}
+      <label className="field">Valor (kg CO₂e por {category === 'ENERGIA_ELETRICA' ? 'kWh' : unit})<input name="value" type="number" min="0" step="any" required/></label>
+      <label className="field">Válido desde<input name="validFrom" type="date" required/></label><label className="field">Válido até<input name="validTo" type="date" required/></label>
+      <label className="field">Fonte<input name="source" maxLength={500} required/></label><label className="field">URL da fonte<input name="sourceUrl" type="url" maxLength={1000} required placeholder="https://"/></label>
+      <label className="field">Referência na fonte<input name="sourceReference" maxLength={250} required/></label><label className="field">Versão<input name="version" maxLength={100} required/></label>
+      <label className="field">Gases cobertos<input name="gases" maxLength={120} required/></label><label className="field wide-field">Premissas<textarea name="assumptions" maxLength={4000} rows={3} required/></label>
+    </fieldset>
+    {error && <p className="form-error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    <div className="form-actions"><button className="primary-button" disabled={busy}>{busy ? 'Salvando…' : 'Enviar para revisão'}</button></div>
+  </form>
 }
 
 function FactorDetails({ factor }: { factor: Factor }) {
@@ -486,7 +575,7 @@ type ManagedFactor = Factor & {
   motivo_retirada: string | null
 }
 
-function FactorCatalogAdmin({ request }: { request: Request }) {
+function FactorCatalogAdmin({ request, revision: externalRevision, onChanged }: { request: Request; revision: number; onChanged: () => void }) {
   const [filter, setFilter] = useState('RASCUNHO')
   const [offset, setOffset] = useState(0)
   const [revision, setRevision] = useState(0)
@@ -504,7 +593,7 @@ function FactorCatalogAdmin({ request }: { request: Request }) {
       .then((result) => { if (!controller.signal.aborted) setPage(result) })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
     return () => controller.abort()
-  }, [request, filter, offset, revision])
+  }, [request, filter, offset, revision, externalRevision])
 
   async function run(action: () => Promise<string>) {
     setBusy(true)
@@ -514,6 +603,7 @@ function FactorCatalogAdmin({ request }: { request: Request }) {
       setNotice(await action())
       setPage(null)
       setRevision((current) => current + 1)
+      onChanged()
     } catch (reason) {
       setError(reason instanceof SyntaxError ? 'O arquivo precisa conter um manifesto JSON válido.' : errorMessage(reason))
     } finally {
@@ -552,12 +642,12 @@ function FactorCatalogAdmin({ request }: { request: Request }) {
       if (!response.ok) await readJson(response)
       form.reset()
       setOffset(0)
-      return action === 'approve' ? 'Fator aprovado para uso futuro.' : 'Fator retirado da curadoria.'
+      return action === 'approve' ? 'Fator aprovado.' : 'Fator retirado da curadoria.'
     })
   }
 
   return <section aria-labelledby="catalog-admin-title" className="panel factor-card">
-    <h2 id="catalog-admin-title">Curadoria para uso futuro</h2>
+    <h2 id="catalog-admin-title">Revisar e aprovar fatores</h2>
     <form className="data-form" onSubmit={upload}>
       <fieldset className="form-grid" disabled={busy}>
         <label className="field">Manifesto de fatores<input type="file" name="manifest" accept=".json,application/json" required/></label>

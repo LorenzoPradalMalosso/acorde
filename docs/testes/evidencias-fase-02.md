@@ -53,3 +53,12 @@ A validação de 24 de novembro deixou pendentes criação e convite de usuário
 
 - D-023 e V7. A suíte de backend passou com 45 testes em PostgreSQL isolado. O teste usa um fator aprovado de fixture, verifica seleção e incompatibilidade de período, separação de totais e preservação após inicialização. Dois cenários específicos passaram novamente após o ajuste de recálculo de fatores antigos.
 - Web: lint e build passaram. Em Chrome e banco isolado, o fator sintético foi selecionado e o registro de energia foi salvo. A seleção de fator aprovado foi verificada na API com fixture; a interface com fator aprovado ainda requer validação visual.
+
+### Catálogo e redes cadastradas
+
+- D-024. A suíte PostgreSQL isolada passou com 46 testes, incluindo consulta do catálogo, listagem de redes, envio de rascunho por gestor e restrição de aprovação à curadoria. Web lint e build passaram.
+- Em Chrome com dados fictícios e API isolada, a listagem do catálogo, o envio de um rascunho e a seleção inicial da rede SIN foram exercitados.
+
+### Aprovação por gestores
+
+- D-025. A suíte do backend passou com 46 testes em PostgreSQL isolado, sem configurar IDs de curadoria. O teste verifica aprovação e retirada por gestor de outra organização, registro do vínculo responsável e negação a colaboradores. O lint e o build Web passaram. A alteração visual do atalho não foi exercitada em navegador nesta validação.

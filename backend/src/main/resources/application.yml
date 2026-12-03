@@ -28,8 +28,6 @@ management:
 server:
   port: ${SERVER_PORT:8080}
 acorde:
-  factors:
-    operator-member-ids: ${ACORDE_FACTOR_OPERATOR_MEMBER_IDS:}
   demo:
     password: ${ACORDE_DEMO_PASSWORD:}
   security:

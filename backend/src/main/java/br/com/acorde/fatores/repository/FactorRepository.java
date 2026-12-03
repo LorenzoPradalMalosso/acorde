@@ -67,6 +67,26 @@ public class FactorRepository {
         return energyChoices(region, start, end).stream().filter(factor -> id.equals(factor.get("id"))).toList();
     }
 
+    public List<Map<String, Object>> allFactors() {
+        return jdbc.queryForList("""
+                SELECT id, categoria, escopo, valor, unidade_atividade, unidade_resultado, fonte, versao,
+                       valido_desde, valido_ate, regiao, premissas, modalidade, combustivel, limite,
+                       gases, metodo, fonte_url, referencia_fonte, sintetico, status
+                FROM fatores_emissao ORDER BY categoria, regiao, valido_desde DESC, fonte, id
+                """, Map.of());
+    }
+
+    public List<String> energyRegions() {
+        return jdbc.queryForList("""
+                SELECT DISTINCT CASE WHEN regiao = '*' THEN 'SIN' ELSE regiao END AS regiao FROM fatores_emissao
+                WHERE categoria = 'ENERGIA_ELETRICA' AND escopo = 'ESCOPO_2'
+                  AND unidade_atividade = 'kWh' AND unidade_resultado = 'kg CO2e' AND limite = 'GERACAO_REDE'
+                  AND modalidade IS NULL AND combustivel IS NULL
+                  AND ((status = 'APROVADO' AND NOT sintetico AND regiao <> '*') OR (status = 'TESTE' AND sintetico AND lote = :batch))
+                ORDER BY regiao
+                """, Map.of("batch", AcademicDemoFactors.BATCH), String.class);
+    }
+
     private MapSqlParameterSource catalogParameters(String category, String region) {
         return new MapSqlParameterSource().addValue("category", category).addValue("region", region)
                 .addValue("batch", AcademicDemoFactors.BATCH);
