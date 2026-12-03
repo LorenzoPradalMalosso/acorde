@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -118,6 +119,46 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(jsonPath("$.email").value("gestora-a@example.test"))
                 .andExpect(jsonPath("$.role").value("GESTOR"))
                 .andExpect(jsonPath("$.organizationId").value(organizationAId.toString()));
+    }
+
+    @Test
+    void browserCookieRestoresSessionAndLogoutRevokesIt() throws Exception {
+        String body = loginJson("gestora-a@example.test", PASSWORD, organizationAId);
+        mvc.perform(post("/api/auth/web/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        var loginResponse = mvc.perform(post("/api/auth/web/login").header("X-Acorde-Request", "1")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andReturn().getResponse();
+        String setCookie = loginResponse.getHeader("Set-Cookie");
+        assertTrue(setCookie.contains("HttpOnly"));
+        assertTrue(setCookie.contains("SameSite=Strict"));
+        Cookie cookie = new Cookie("acorde_session", loginResponse.getCookie("acorde_session").getValue());
+        mvc.perform(get("/api/auth/web/session").cookie(cookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.role").value("GESTOR"))
+                .andExpect(jsonPath("$.expiresAt").exists());
+        mvc.perform(post("/api/auth/logout").cookie(cookie)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/logout").cookie(cookie).header("Authorization", "Basic dGVzdDp0ZXN0"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/logout").cookie(cookie).header("X-Acorde-Request", "1"))
+                .andExpect(status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Set-Cookie", containsString("Max-Age=0")));
+        mvc.perform(get("/api/auth/web/session").cookie(cookie)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void browserCookieIsInvalidatedWhenRoleChanges() throws Exception {
+        String managerToken = login("gestora-a@example.test", PASSWORD, organizationAId);
+        var response = mvc.perform(post("/api/auth/web/login").header("X-Acorde-Request", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson("colaborador-a@example.test", PASSWORD, organizationAId)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        Cookie cookie = new Cookie("acorde_session", response.getCookie("acorde_session").getValue());
+        mvc.perform(patch(membersPath(organizationAId) + "/" + collaboratorAId + "/role")
+                        .header("Authorization", bearer(managerToken)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"GESTOR\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/auth/web/session").cookie(cookie)).andExpect(status().isUnauthorized());
     }
 
     @Test

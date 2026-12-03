@@ -81,6 +81,7 @@ A forma de versionar fator/cálculo e a unicidade de uma versão vigente precisa
 ## 6. Segurança, privacidade e consistência
 
 - Spring Security + JWT; senhas BCrypt; access token HS256 de 15 minutos associado a sessão persistida e revogável.
+- Na Web, um cookie HttpOnly de mesma origem permite restaurar a sessão dentro da validade do JWT. Mutações com cookie exigem cabeçalho específico. O Mobile mantém o token bearer em memória.
 - Autorizar toda leitura e mutação no backend, com organização derivada do usuário autenticado.
 - Aplicar FKs/constraints e, quando apropriado, chaves compostas que impeçam vínculos entre organizações.
 - Coletar apenas dados de mobilidade necessários ao cálculo; não exigir endereço/GPS automático sem justificativa validada.

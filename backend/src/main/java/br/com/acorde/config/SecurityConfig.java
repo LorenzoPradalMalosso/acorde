@@ -6,6 +6,8 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.Arrays;
+import jakarta.servlet.http.Cookie;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -32,6 +35,15 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.web.filter.OncePerRequestFilter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -116,15 +128,51 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/organizations").permitAll()
-                        .requestMatchers("/api/health", "/actuator/health", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/health", "/actuator/health", "/api/auth/login", "/api/auth/web/login").permitAll()
                         .requestMatchers("/api/auth/**", "/api/organizations/**", "/api/carbon/**", "/api/factors/**", "/api/dashboard/**", "/api/goals/**", "/api/actions/**").authenticated()
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                .addFilterBefore(browserRequestFilter(), BasicAuthenticationFilter.class)
+                .oauth2ResourceServer(oauth -> oauth.bearerTokenResolver(bearerTokenResolver()).jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
                         .authenticationEntryPoint(jsonAuthenticationEntryPoint))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(jsonAuthenticationEntryPoint)
                         .accessDeniedHandler(jsonAccessDeniedHandler));
         return http.build();
+    }
+
+    private BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver bearer = new DefaultBearerTokenResolver();
+        return request -> {
+            String token = bearer.resolve(request);
+            if (token != null) return token;
+            if (request.getRequestURI().equals("/api/auth/login") || request.getRequestURI().equals("/api/auth/web/login")
+                    || (request.getMethod().equals("POST") && request.getRequestURI().equals("/api/organizations"))) return null;
+            Cookie[] cookies = request.getCookies();
+            if (cookies == null) return null;
+            return Arrays.stream(cookies).filter(cookie -> cookie.getName().equals("acorde_session"))
+                    .map(Cookie::getValue).findFirst().orElse(null);
+        };
+    }
+
+    private OncePerRequestFilter browserRequestFilter() {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                    throws ServletException, IOException {
+                boolean browserLogin = request.getRequestURI().equals("/api/auth/web/login");
+                String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+                boolean cookieRequest = (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7))
+                        && request.getCookies() != null && Arrays.stream(request.getCookies())
+                        .anyMatch(cookie -> cookie.getName().equals("acorde_session"));
+                boolean unsafe = !request.getMethod().equals("GET") && !request.getMethod().equals("HEAD")
+                        && !request.getMethod().equals("OPTIONS");
+                if (unsafe && (browserLogin || cookieRequest) && !"1".equals(request.getHeader("X-Acorde-Request"))) {
+                    response.setStatus(HttpStatus.FORBIDDEN.value());
+                    return;
+                }
+                chain.doFilter(request, response);
+            }
+        };
     }
 
     private JwtAuthenticationConverter jwtAuthenticationConverter() {

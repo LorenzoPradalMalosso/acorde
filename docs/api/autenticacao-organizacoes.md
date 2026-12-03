@@ -8,7 +8,8 @@
 - A resposta do login contém JWT HS256 válido por 15 minutos. O segredo HMAC deve ser Base64 com pelo menos 32 bytes aleatórios e vem de `JWT_SECRET_BASE64`; nunca reutilize o valor de exemplo.
 - Cada sessão é vinculada ao membro e persistida em `sessoes_autenticacao`. A API consulta a sessão e os estados do usuário/vínculo em cada validação do JWT. Logout revoga a sessão no servidor imediatamente; mudança de papel também revoga as sessões do membro alterado.
 - Sessões expiradas e revogadas são removidas periodicamente; a validação exige registro de sessão ativo e `exp` válido.
-- O MVP não emite refresh token. Após 15 minutos ou ao reiniciar Web/Mobile, a pessoa autentica novamente. Os clientes mantêm o access token apenas em memória e o descartam ao sair/expirar.
+- A Web guarda a sessão em cookie HttpOnly, SameSite=Strict, com Secure fora do acesso local. Ao abrir ou atualizar a página, consulta a API para verificar a sessão. O cookie tem a mesma validade de 15 minutos do JWT. O Mobile mantém o token em memória. Não há refresh token.
+- A Web acessa a API pela mesma origem, por meio dos proxies configurados. Requisições de alteração autenticadas pelo cookie e o login Web exigem o cabeçalho `X-Acorde-Request: 1`; o backend mantém o suporte a bearer token para os demais clientes.
 - Produção deve usar HTTPS e segredo próprio, rotacionável e guardado fora do repositório. Não habilite o perfil `local-demo` fora do desenvolvimento local.
 
 ## Matriz RBAC implementada nesta fase
@@ -17,6 +18,8 @@
 |---|---:|---:|---:|
 | `GET /api/health` | Permitido | Permitido | Permitido |
 | `POST /api/auth/login` | Permitido | Permitido | Permitido |
+| `POST /api/auth/web/login` | Permitido com cabeçalho Web | Permitido com cabeçalho Web | Permitido com cabeçalho Web |
+| `GET /api/auth/web/session` | 401 | Sessão e perfil próprios | Sessão e perfil próprios |
 | `POST /api/organizations` | Permitido | Permitido | Permitido |
 | `GET /api/auth/me` | 401 | Próprio perfil e vínculo | Próprio perfil e vínculo |
 | `POST /api/auth/logout` | 401 | Revoga a própria sessão | Revoga a própria sessão |
@@ -45,6 +48,10 @@ Esta matriz registra o comportamento atual dos endpoints. D-012 continua aguarda
 Transições de metas/ações seguem provisoriamente D-012. A manutenção de fatores reais segue pendente em P-003; não existe endpoint de edição do catálogo.
 
 ## Endpoints
+
+### Sessão Web
+
+`POST /api/auth/web/login` recebe os mesmos campos do login e exige `X-Acorde-Request: 1`. Retorna `profile` e `expiresAt` e define o cookie de sessão HttpOnly. `GET /api/auth/web/session` valida esse cookie e retorna o perfil e a expiração. O logout com cookie exige o mesmo cabeçalho, revoga a sessão e remove o cookie. O login bearer existente continua disponível ao Mobile.
 
 ### `POST /api/organizations`
 
