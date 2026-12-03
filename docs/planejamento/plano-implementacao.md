@@ -97,7 +97,7 @@ Cada item recebe estado `[ ] planejado`, `[x] concluído com evidência` ou `[!]
 - [x] Formalizar/aplicar RBAC para auth e gestão de membros; proteger último gestor e invalidar sessão quando papel muda.
 - [x] Derivar organização do vínculo persistido; filtrar consultas/alterações por organização autenticada e retornar 404 em tentativas cross-organization.
 - [x] Implementar contratos REST e erros padronizados em `docs/api/autenticacao-organizacoes.md`.
-- [x] Integrar login/logout/perfil e consulta de membros nos clientes Web e Mobile; token fica em memória.
+- [x] Integrar login/logout/perfil e consulta de membros nos clientes Web e Mobile. A Web restaura a sessão por cookie conforme D-021; o Mobile mantém o token em memória.
 - [x] Integrar cadastro de colaboradores e gestores da própria organização na Web e no Mobile, conforme D-019 e T-19/T-20.
 - [x] Permitir cadastro de empresa e primeiro gestor pela tela de entrada na Web e no Mobile, conforme D-020.
 - [x] Disponibilizar perfil `local-demo` não destrutivo e fixtures de teste isoladas em duas organizações.

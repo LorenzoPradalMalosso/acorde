@@ -37,3 +37,8 @@ A validação de 24 de novembro deixou pendentes criação e convite de usuário
 - T-21 e T-22, conforme D-020. `backend/mvnw.cmd test` passou com 40 testes em PostgreSQL 18.6 isolado. A suíte verifica o cadastro público, o login como gestor, o isolamento da empresa e a rejeição de dados inválidos e e-mail existente sem criar registros adicionais.
 - Web: `npm run lint` e `npm run build` passaram. Em Chrome com API e dados sintéticos isolados, a empresa foi cadastrada e o primeiro gestor entrou e consultou sua equipe.
 - Mobile: `flutter analyze` e cinco testes de widget passaram. O novo teste verifica o envio do cadastro e o retorno ao login com API simulada. A validação em dispositivo permanece pendente.
+
+### Persistência da sessão Web
+
+- T-23 e T-24, conforme D-021. Em Chrome com API e dados sintéticos isolados, a sessão permaneceu ativa após duas atualizações e o logout impediu sua restauração posterior.
+- A suíte de backend em PostgreSQL 18.6 isolado passou com 42 testes, incluindo cookie HttpOnly, restauração, proteção de requisições, logout e revogação após mudança de papel. O login bearer continua coberto pela suíte. Web lint e build passaram.

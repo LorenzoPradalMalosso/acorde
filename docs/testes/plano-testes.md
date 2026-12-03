@@ -28,6 +28,8 @@
 | T-20 | Cadastro sem permissão, com dados inválidos ou e-mail duplicado | API recusa a operação. Envios simultâneos com o mesmo e-mail criam uma única conta e um único vínculo | Passou na API em PostgreSQL 18.6 isolado. A Web exibiu o erro de e-mail duplicado no Chrome. |
 | T-21 | Cadastro público de empresa e primeiro gestor | A empresa e a conta são criadas com vínculo de gestor. O novo gestor entra e acessa apenas sua organização | Passou na API em PostgreSQL 18.6 isolado e na Web em Chrome |
 | T-22 | Cadastro de empresa com dados inválidos ou e-mail existente | A API recusa a requisição sem criar empresa, usuário ou vínculo adicionais | Passou na API em PostgreSQL 18.6 isolado |
+| T-23 | Atualização da página durante sessão Web válida | A sessão é revalidada e o usuário continua autenticado | Passou no Chrome com API e PostgreSQL isolados |
+| T-24 | Logout ou mudança de papel em sessão Web | Cookie deixa de autenticar. Alterações sem cabeçalho de proteção são recusadas | Passou na API em PostgreSQL 18.6 isolado; logout também verificado no Chrome |
 
 ## Método e dados de teste
 

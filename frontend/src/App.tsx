@@ -32,6 +32,9 @@ type ThemeProps = { dark: boolean; toggleTheme: () => void }
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
+  const [restoring, setRestoring] = useState(true)
+  const [restoreError, setRestoreError] = useState(false)
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [expired, setExpired] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('acorde-theme') === 'dark')
 
@@ -40,14 +43,32 @@ export default function App() {
     localStorage.setItem('acorde-theme', dark ? 'dark' : 'light')
   }, [dark])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch(api + '/auth/web/session', { credentials: 'same-origin', signal: controller.signal })
+      .then(async (response) => {
+        if (response.status === 401) return
+        setSession(await readJson<Session>(response))
+      })
+      .catch(() => { if (!controller.signal.aborted) setRestoreError(true) })
+      .finally(() => { if (!controller.signal.aborted) setRestoring(false) })
+    return () => controller.abort()
+  }, [restoreAttempt])
+
   const closeSession = useCallback((expired: boolean) => {
     setExpired(expired)
     setSession(null)
   }, [])
   const toggleTheme = () => setDark((value) => !value)
 
+  if (restoring || restoreError) return <main className="login-shell"><div className="login-form-side">
+    <div className="panel login-form" role={restoreError ? 'alert' : 'status'}>
+      {restoreError ? <><p>Não foi possível verificar sua sessão. Confira a conexão e tente novamente.</p><button className="primary-button" onClick={() => { setRestoreError(false); setRestoring(true); setRestoreAttempt((value) => value + 1) }}>Tentar novamente</button></> : <p>Verificando sua sessão…</p>}
+    </div>
+  </div></main>
+
   return session
-    ? <Workspace key={session.accessToken} session={session} closeSession={closeSession} dark={dark} toggleTheme={toggleTheme}/>
+    ? <Workspace key={session.profile.memberId} session={session} closeSession={closeSession} dark={dark} toggleTheme={toggleTheme}/>
     : <Login onLogin={setSession} expired={expired} dark={dark} toggleTheme={toggleTheme}/>
 }
 
@@ -69,14 +90,14 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
 
   const request: Request = useCallback(async (path, options) => {
     const headers = new Headers(options?.headers)
-    headers.set('Authorization', `Bearer ${session.accessToken}`)
-    const response = await fetch(api + path, { ...options, headers })
+    headers.set('X-Acorde-Request', '1')
+    const response = await fetch(api + path, { ...options, headers, credentials: 'same-origin' })
     if (response.status === 401 && !endingSession.current) {
       endingSession.current = true
       closeSession(true)
     }
     return response
-  }, [closeSession, session.accessToken])
+  }, [closeSession])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -132,10 +153,16 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
     setNotice(null)
   }
 
-  function logout() {
+  async function logout() {
     endingSession.current = true
-    closeSession(false)
-    void request('/auth/logout', { method: 'POST' }).catch(() => {})
+    try {
+      const response = await request('/auth/logout', { method: 'POST' })
+      if (!response.ok && response.status !== 401) throw new Error('Não foi possível sair. Tente novamente.')
+      closeSession(false)
+    } catch {
+      endingSession.current = false
+      setNotice({ kind: 'error', text: 'Não foi possível sair. Confira a conexão e tente novamente.' })
+    }
   }
 
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase()
@@ -151,7 +178,7 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
         </button>)}
       </nav>
       <div className="sidebar-footer">
-        <button type="button" className="nav-item" onClick={logout}><Icon name="exit"/><span>Sair da conta</span></button>
+        <button type="button" className="nav-item" onClick={() => void logout()}><Icon name="exit"/><span>Sair da conta</span></button>
         <div className="org-badge">{organization}</div>
       </div>
     </aside>
@@ -164,7 +191,7 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
             <summary className="avatar" aria-label="Opções da conta">{initials}</summary>
             <div className="account-panel panel">
               <strong>{profile.name}</strong><span>{isManager ? 'Gestor' : 'Colaborador'} · {profile.organizationName}</span>
-              <button className="secondary-button" onClick={logout}><Icon name="exit"/>Sair</button>
+              <button className="secondary-button" onClick={() => void logout()}><Icon name="exit"/>Sair</button>
             </div>
           </details>
         </div>
@@ -268,11 +295,11 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(api + '/auth/login', jsonBody('POST', {
+      const response = await fetch(api + '/auth/web/login', { ...jsonBody('POST', {
         email: email.trim(),
         password,
         ...(organization ? { organizationId: organization } : {}),
-      }))
+      }), credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Acorde-Request': '1' } })
       if (response.status === 409) {
         const data = await response.json() as ApiError
         setMemberships(data.memberships ?? [])
@@ -306,7 +333,7 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
     setError('')
     try {
       const newEmail = String(fields.get('email')).trim()
-      const response = await fetch(api + '/organizations', jsonBody('POST', { organizationName, managerName, email: newEmail, password }))
+      const response = await fetch(api + '/organizations', { ...jsonBody('POST', { organizationName, managerName, email: newEmail, password }), headers: { 'Content-Type': 'application/json', 'X-Acorde-Request': '1' } })
       if (!response.ok) await readJson(response)
       setEmail(newEmail)
       setPassword('')
