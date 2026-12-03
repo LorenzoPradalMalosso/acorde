@@ -26,4 +26,14 @@ public class EmissionFactorController {
         return regionCode == null || "*".equals(regionCode) ? List.of()
                 : factors.list(category, regionCode, date);
     }
+
+    @GetMapping("/energy-choices")
+    @PreAuthorize("hasRole('GESTOR')")
+    public List<Map<String, Object>> energyChoices(@RequestParam String region,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        String code = Transport.code(region);
+        if (code == null || code.equals("*") || end.isBefore(start)) return List.of();
+        return factors.energyChoices(code, start, end);
+    }
 }

@@ -1,6 +1,6 @@
 # Metodologia e catálogo de carbono do Acorde 2.0
 
-Os cálculos e totais atuais usam fatores fictícios para teste em todas as organizações. A aprovação da representatividade, fontes, gases, períodos e metodologia ambiental de produto permanece em [P-003](decisoes.md).
+O gestor pode selecionar fator aprovado ou sintético para novos registros de energia, conforme D-023. Os cálculos de mobilidade e registros legados seguem sintéticos. A aprovação da representatividade, fontes, gases, períodos e metodologia ambiental de produto permanece em [P-003](decisoes.md).
 
 ## Energia elétrica com fatores reais
 
@@ -21,7 +21,7 @@ O guia do GHG Protocol descreve a abordagem por distância e fatores por modo. O
 
 ## Cálculos de teste atuais
 
-Todas as organizações usam o lote `DEMO-ACADEMICA-2`. O fator fictício de energia cobre qualquer rede e tem validade aberta a partir do ano 1. O deslocamento usa um fator fictício por modalidade, em passageiro-km. Combustível e ocupação informados ficam no snapshot. Caminhada e bicicleta sem motor usam zero operacional direto, com o ciclo de vida fora da cobertura. As estimativas são calculadas ao salvar e entram nos totais e gráficos do dashboard principal, identificado como teste. [Guia de implantação](implantacao-preparacao.md#atualização-no-render-neon-e-vercel)
+O lote `DEMO-ACADEMICA-2` continua disponível para teste. O fator fictício de energia cobre qualquer rede e tem validade aberta a partir do ano 1. O deslocamento usa fator fictício por modalidade, em passageiro-km. Estimativas sintéticas e com fatores aprovados são apresentadas separadamente no dashboard. A API não promove candidatos automaticamente.
 
 ## Carga controlada
 

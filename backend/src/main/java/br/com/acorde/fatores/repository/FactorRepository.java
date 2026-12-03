@@ -3,6 +3,7 @@ package br.com.acorde.fatores.repository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import br.com.acorde.fatores.service.AcademicDemoFactors;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -47,6 +48,23 @@ public class FactorRepository {
                     OR (categoria = 'DESLOCAMENTO' AND unidade_atividade = 'passageiro-km'
                        AND limite IN ('OPERACAO_TRANSPORTE', 'OPERACIONAL_DIRETA')))
                 """, params);
+    }
+
+    public List<Map<String, Object>> energyChoices(String region, LocalDate start, LocalDate end) {
+        return jdbc.queryForList("""
+                SELECT id, categoria, escopo, valor, unidade_atividade, unidade_resultado, fonte, versao,
+                       valido_desde, valido_ate, regiao, premissas, gases, metodo, fonte_url, referencia_fonte, sintetico
+                FROM fatores_emissao WHERE categoria = 'ENERGIA_ELETRICA' AND escopo = 'ESCOPO_2'
+                  AND unidade_atividade = 'kWh' AND unidade_resultado = 'kg CO2e' AND limite = 'GERACAO_REDE'
+                  AND modalidade IS NULL AND combustivel IS NULL AND regiao IN (:region, '*')
+                  AND ((status = 'APROVADO' AND NOT sintetico) OR (status = 'TESTE' AND sintetico AND lote = :batch))
+                  AND valido_desde <= :start AND (valido_ate IS NULL OR valido_ate >= :end)
+                ORDER BY sintetico, valido_desde DESC, fonte, id
+                """, catalogParameters("ENERGIA_ELETRICA", region).addValue("start", start).addValue("end", end));
+    }
+
+    public List<Map<String, Object>> selectedEnergy(UUID id, String region, LocalDate start, LocalDate end) {
+        return energyChoices(region, start, end).stream().filter(factor -> id.equals(factor.get("id"))).toList();
     }
 
     private MapSqlParameterSource catalogParameters(String category, String region) {

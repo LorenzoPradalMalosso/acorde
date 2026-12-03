@@ -19,4 +19,5 @@ public record ActivityRequest(
         @DecimalMin(value = "0.000001") @Digits(integer = 14, fraction = 6) BigDecimal roundTripDistanceKm,
         @DecimalMin(value = "0.0001") @Digits(integer = 8, fraction = 4) BigDecimal commutingDays,
         @DecimalMin(value = "1") @Digits(integer = 8, fraction = 4) BigDecimal occupancy,
-        @Size(max = 40) String fuel) {}
+        @Size(max = 40) String fuel,
+        UUID factorId) {}

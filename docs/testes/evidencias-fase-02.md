@@ -48,3 +48,8 @@ A validação de 24 de novembro deixou pendentes criação e convite de usuário
 - T-25 e T-26, conforme D-022. A suíte do backend passou com 44 testes em PostgreSQL 18.6 isolado, incluindo V6 sobre dados existentes. Os testes verificam isolamento, preservação de cálculo e retirada do dashboard, edição e exclusão de metas e ações, revogação de sessão após exclusão de membro e conflito por e-mail duplicado.
 - Web: lint e build passaram. No Chrome com dados sintéticos e API isolada, edição e exclusão de emissão, meta, ação e membro foram exercitadas nas telas.
 - Mobile: `flutter analyze` e cinco testes existentes passaram. A edição/exclusão de membro e a exclusão de deslocamento foram integradas ao aplicativo. A validação desses fluxos em dispositivo segue pendente.
+
+### Seleção de fator de energia
+
+- D-023 e V7. A suíte de backend passou com 45 testes em PostgreSQL isolado. O teste usa um fator aprovado de fixture, verifica seleção e incompatibilidade de período, separação de totais e preservação após inicialização. Dois cenários específicos passaram novamente após o ajuste de recálculo de fatores antigos.
+- Web: lint e build passaram. Em Chrome e banco isolado, o fator sintético foi selecionado e o registro de energia foi salvo. A seleção de fator aprovado foi verificada na API com fixture; a interface com fator aprovado ainda requer validação visual.

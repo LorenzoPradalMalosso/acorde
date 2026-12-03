@@ -77,9 +77,17 @@ public class DashboardService {
                 hasValidCalculation = true;
             }
         }
+        BigDecimal realEmissions = jdbc.queryForObject("""
+                SELECT SUM(r.resultado_kg_co2e) FROM atividades_emissoras a
+                JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente AND r.estado = 'VALIDA'
+                JOIN fatores_emissao f ON f.id = r.fator_id AND NOT f.sintetico
+                WHERE a.organizacao_id = ? AND a.excluido_em IS NULL
+                  AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
+                  AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
+                """, BigDecimal.class, organizationId, from, from, to, to);
         return new DashboardSummary(from, to, activityCount, pendingCount,
-                hasValidCalculation ? emissions : null,
+                hasValidCalculation ? emissions : null, realEmissions,
                 List.copyOf(sources), List.copyOf(periods),
-                "Os totais e gráficos usam fatores de emissão fictícios para teste.");
+                "Os gráficos usam fatores fictícios; o total de fatores aprovados é mostrado separadamente.");
     }
 }

@@ -263,6 +263,31 @@ class AuthenticationApiIntegrationTest {
     }
 
     @Test
+    void chosenApprovedEnergyFactorIsValidatedAndRemainsSeparateFromTestData() throws Exception {
+        String manager = login("gestora-a@example.test", PASSWORD, organizationAId);
+        UUID factor = insertSyntheticFactor("ENERGIA_ELETRICA", "kWh", "SIN", "0.2", "2023-01-01", "2023-12-31", "SELECAO-TESTE", "ESCOPO_2", null, null, false);
+        mvc.perform(get("/api/factors/energy-choices?region=SIN&start=2023-01-01&end=2023-12-31")
+                        .header("Authorization", bearer(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id == '" + factor + "')].sintetico").value(hasItem(false)));
+        String body = objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID(),
+                "periodStart", "2023-01-01", "periodEnd", "2023-12-31", "region", "SIN", "consumptionKwh", 100, "factorId", factor));
+        String created = mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.synthetic").value(false))
+                .andExpect(jsonPath("$.emissionsKgCo2e").value(20)).andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(objectMapper.readTree(created).get("id").asText());
+        mvc.perform(get("/api/dashboard").header("Authorization", bearer(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.realEmissionsKgCo2e").value(20))
+                .andExpect(jsonPath("$.emissionsKgCo2e").doesNotExist());
+        simulationBackfill.run(null);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM registros_emissao WHERE atividade_id = ?", Integer.class, id));
+        String wrongPeriod = objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID(),
+                "periodStart", "2024-01-01", "periodEnd", "2024-01-31", "region", "SIN", "consumptionKwh", 100, "factorId", factor));
+        mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content(wrongPeriod)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void managerEditsAndDeletesGoalsActionsAndMembersWithIsolation() throws Exception {
         String manager = login("gestora-a@example.test", PASSWORD, organizationAId);
         String colleague = login("colaborador-a@example.test", PASSWORD, organizationAId);
@@ -970,7 +995,7 @@ class AuthenticationApiIntegrationTest {
     }
 
     @Test
-    void startupRecalculatesPendingAndPreviouslyApprovedActivitiesOnce() throws Exception {
+    void startupRecalculatesPendingAndPreservesPreviouslyApprovedActivities() throws Exception {
         String manager = login("gestora-a@example.test", PASSWORD, organizationAId);
         String path = "/api/carbon/activities";
         UUID legacyFactor = insertSyntheticFactor("ENERGIA_ELETRICA", "kWh", "BR-SP", "0.40",
@@ -994,15 +1019,17 @@ class AuthenticationApiIntegrationTest {
                 .andExpect(jsonPath("$[0].state").value("PENDENTE"))
                 .andExpect(jsonPath("$[1].emissionsKgCo2e").value(10));
         mvc.perform(get(path + "/" + validWithApprovedFactor + "/calculations").header("Authorization", bearer(manager)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].state").value("SUBSTITUIDA"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].state").value("VALIDA"))
                 .andExpect(jsonPath("$[0].emissionsKgCo2e").value(40))
-                .andExpect(jsonPath("$[1].emissionsKgCo2e").value(10))
-                .andExpect(jsonPath("$[1].current").value(true));
+                .andExpect(jsonPath("$[0].current").value(true));
+        mvc.perform(post(path + "/" + validWithApprovedFactor + "/reprocess").header("Authorization", bearer(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emissionsKgCo2e").value(40));
         mvc.perform(get("/api/dashboard").header("Authorization", bearer(manager)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.activityCount").value(2))
                 .andExpect(jsonPath("$.pendingCount").value(0))
-                .andExpect(jsonPath("$.emissionsKgCo2e").value(20));
+                .andExpect(jsonPath("$.emissionsKgCo2e").value(10))
+                .andExpect(jsonPath("$.realEmissionsKgCo2e").value(40));
     }
 
     @Test

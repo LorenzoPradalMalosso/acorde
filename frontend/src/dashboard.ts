@@ -4,6 +4,7 @@ export type Dashboard = {
   activityCount: number
   pendingCount: number
   emissionsKgCo2e: number | null
+  realEmissionsKgCo2e: number | null
   sources: { category: string; activityCount: number; validCount: number; pendingCount: number; emissionsKgCo2e: number | null }[]
   periods: { periodStart: string; periodEnd: string; activityCount: number; validCount: number; pendingCount: number; emissionsKgCo2e: number | null }[]
   coverageNote: string

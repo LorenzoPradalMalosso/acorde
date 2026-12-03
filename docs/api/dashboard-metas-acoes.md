@@ -40,6 +40,8 @@ Exemplo estrutural com números sintéticos, apenas para ilustrar o contrato:
 
 Os cálculos válidos vigentes com fatores fictícios entram nos totais principais, por fonte e intervalo da organização autenticada. Pendências são contadas separadamente. Quando faltam cálculos válidos no recorte, `emissionsKgCo2e` é `null`. Um cálculo válido pode retornar zero conforme o fator e a fronteira. `coverageNote` identifica os resultados como dados de teste.
 
+`realEmissionsKgCo2e` apresenta separadamente a soma parcial dos cálculos válidos vigentes com fatores não sintéticos. As séries e os agrupamentos continuam referentes aos dados sintéticos. A natureza de cada registro também aparece no histórico.
+
 A API preserva os períodos informados e não os distribui artificialmente por mês. Não calcula variação ou percentual de redução: não existe ainda evidência de cobertura e metodologia comparáveis entre períodos.
 
 ## Metas

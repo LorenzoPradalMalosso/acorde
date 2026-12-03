@@ -10,6 +10,7 @@ public record DashboardSummary(
         long activityCount,
         long pendingCount,
         BigDecimal emissionsKgCo2e,
+        BigDecimal realEmissionsKgCo2e,
         List<SourceSummary> sources,
         List<PeriodSummary> periods,
         String coverageNote) {
