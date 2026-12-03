@@ -22,6 +22,8 @@ Requer perfil `GESTOR`. Registra energia da organização autenticada.
 
 `consumptionKwh` deve ser positivo. Rede elétrica e período são obrigatórios. A resposta é `201 Created`. Repetir a mesma chave para o mesmo membro e organização devolve a atividade original.
 
+Opcionalmente, `factorId` seleciona um fator listado por `GET /api/factors/energy-choices?region=SIN&start=2023-01-01&end=2023-12-31`. A lista inclui fatores aprovados e o fator sintético, com origem e validade. A API valida rede, unidade, escopo e cobertura integral do período. Quando omitido por clientes anteriores, preserva o cálculo sintético anterior. A seleção fica persistida para correções e recálculos. Fator retirado ou incompatível em uma correção mantém o cálculo pendente.
+
 ### `POST /api/carbon/activities/commutes`
 
 Requer perfil `COLABORADOR`. A atividade pertence ao membro autenticado.
@@ -61,7 +63,7 @@ A quantidade da atividade em `passageiro-km` é a distância de ida e volta mult
 
 Estados de cálculo: `PENDENTE`, `VALIDA` e `SUBSTITUIDA`. Uma pendência nunca retorna emissão zero artificial. Uma revisão válida vigente é a única que pode ser agregada.
 
-`canReprocess` indica que o membro autenticado é o autor da atividade e tem o perfil exigido para a categoria. A API verifica essas condições novamente a cada alteração e retorna os dados editáveis em `inputs` para o autor autorizado. `synthetic` registra a proveniência da revisão para auditoria. Todas as organizações usam fatores fictícios. Um novo registro válido já retorna `VALIDA` com o valor calculado.
+`canReprocess` indica que o membro autenticado é o autor da atividade e tem o perfil exigido para a categoria. A API verifica essas condições novamente a cada alteração e retorna os dados editáveis em `inputs` para o autor autorizado. `synthetic` identifica a natureza do fator usado. Um novo registro válido já retorna `VALIDA` com o valor calculado.
 
 ## Consulta e histórico
 
@@ -72,7 +74,7 @@ Estados de cálculo: `PENDENTE`, `VALIDA` e `SUBSTITUIDA`. Uma pendência nunca 
 - `DELETE /api/carbon/activities/{activityId}`: o autor com papel compatível exclui logicamente a atividade. Ela deixa de aparecer nas consultas e no dashboard, e as revisões de cálculo permanecem armazenadas. A chave de idempotência continua reservada.
 - `POST /api/carbon/activities/{activityId}/reprocess`: reavalia a atividade com o catálogo atual. Por ora, somente o membro que registrou a atividade pode solicitar o reprocessamento. A matriz completa de permissões de negócio permanece pendente em P-004.
 
-O reprocessamento bloqueia a atividade na transação. Com fator, quantidade aplicada, resultado e justificativa idênticos, devolve a última revisão. Se houver mudança, cria nova revisão e encerra a vigência da válida anterior. O índice parcial limita o cálculo vigente a um por atividade. Na inicialização, a API aplica a mesma regra para converter registros pendentes e cálculos legados não sintéticos, preservando as revisões.
+O reprocessamento bloqueia a atividade na transação. Com fator, quantidade aplicada, resultado e justificativa idênticos, devolve a última revisão. Se houver mudança, cria nova revisão e encerra a vigência da válida anterior. O índice parcial limita o cálculo vigente a um por atividade. A inicialização preserva cálculos vigentes não sintéticos e atividades com fator explicitamente escolhido.
 
 ## Consulta do catálogo
 

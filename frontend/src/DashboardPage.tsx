@@ -27,7 +27,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
   const unavailable = loading ? 'Carregando…' : error ? 'Indisponível' : 'Sem cálculo válido'
 
   return <>
-    <PageHeading title="Dashboard" description="Estimativas da organização com fatores fictícios para teste.">
+    <PageHeading title="Dashboard" description="Estimativas parciais das fontes registradas.">
       <button className="secondary-button" onClick={onRetry} disabled={loading}><Icon name="refresh"/>Atualizar</button>
       <div className="period-control">
         <Icon name="calendar"/>
@@ -38,9 +38,10 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
     </PageHeading>
     {error && <div className="notice error" role="alert">{error}<button className="secondary-button compact" onClick={onRetry}>Tentar novamente</button></div>}
     <div className="metric-grid" aria-busy={loading}>
-      <Metric label="Emissões estimadas" value={total} icon="cloud" fallback={unavailable}>
+      <Metric label="Estimativas de teste" value={total} icon="cloud" fallback={unavailable}>
         {dashboard && `${formatNumber(dashboard.activityCount)} atividades no período`}
       </Metric>
+      <Metric label="Estimativas com fatores aprovados" value={dashboard?.realEmissionsKgCo2e ?? null} icon="energy" fallback={unavailable}>Cobertura parcial das fontes registradas.</Metric>
       {sourceValues.map(({ category, name, icon, stats }, index) => <Metric key={category} label={name} value={stats?.emissionsKgCo2e ?? null} icon={icon} fallback={unavailable} tone={index === 0 ? 'energy' : 'mobility'}>
         {total && stats?.emissionsKgCo2e != null ? `${percent.format(stats.emissionsKgCo2e / total)} do total estimado` : dashboard ? `${stats?.validCount ?? 0} registros calculados` : null}
       </Metric>)}

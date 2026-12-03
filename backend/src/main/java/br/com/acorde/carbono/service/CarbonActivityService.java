@@ -62,16 +62,16 @@ public class CarbonActivityService {
         }
         String region = activityRegion(request.region());
         return persist("ENERGIA_ELETRICA", new CalculationInput(request.consumptionKwh(), "kWh", region, null, null,
-                        null, null, null, request.periodStart(), request.periodEnd()), request.idempotencyKey(), jwt,
-                activityId -> jdbc.update("INSERT INTO dados_energia(atividade_id, consumo_kwh, regiao_rede) VALUES (?, ?, ?)",
-                        activityId, request.consumptionKwh(), region));
+                        null, null, null, request.periodStart(), request.periodEnd()), request.idempotencyKey(), jwt, request.factorId(),
+                activityId -> jdbc.update("INSERT INTO dados_energia(atividade_id, consumo_kwh, regiao_rede, fator_selecionado_id) VALUES (?, ?, ?, ?)",
+                        activityId, request.consumptionKwh(), region, request.factorId()));
     }
 
     @Transactional
     public ActivityResponse registerCommute(ActivityRequest request, Jwt jwt) {
         requireRole(jwt, MemberRole.COLABORADOR);
         validatePeriod(request);
-        if (request.mode() == null || request.mode().isBlank() || request.roundTripDistanceKm() == null
+        if (request.factorId() != null || request.mode() == null || request.mode().isBlank() || request.roundTripDistanceKm() == null
                 || request.commutingDays() == null || request.consumptionKwh() != null) {
             throw invalid("Deslocamento exige modalidade, distância de ida e volta e dias com viagem");
         }
@@ -82,7 +82,7 @@ public class CarbonActivityService {
         BigDecimal quantity = commuteQuantity(request.roundTripDistanceKm(), request.commutingDays());
         return persist("DESLOCAMENTO", new CalculationInput(quantity, "passageiro-km", region, mode, fuel,
                         request.occupancy(), request.roundTripDistanceKm(), request.commutingDays(),
-                        request.periodStart(), request.periodEnd()), request.idempotencyKey(), jwt,
+                        request.periodStart(), request.periodEnd()), request.idempotencyKey(), jwt, null,
                 activityId -> jdbc.update("""
                         INSERT INTO dados_deslocamento(atividade_id, modalidade, regiao, distancia_ida_volta_km,
                                                        dias_viagens, ocupacao, combustivel)
@@ -92,7 +92,7 @@ public class CarbonActivityService {
     }
 
     private ActivityResponse persist(String category, CalculationInput input, UUID idempotencyKey,
-                                     Jwt jwt, Consumer<UUID> saveDetails) {
+                                     Jwt jwt, UUID selectedFactor, Consumer<UUID> saveDetails) {
         UUID organizationId = claimUuid(jwt, "organization_id");
         UUID memberId = claimUuid(jwt, "member_id");
         UUID existing = jdbc.query("""
@@ -100,8 +100,12 @@ public class CarbonActivityService {
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, organizationId, memberId, idempotencyKey);
         if (existing != null) return find(existing, organizationId, jwt);
 
+        if (selectedFactor != null && factors.selectedEnergy(selectedFactor, input.region(), input.start(), input.end()).isEmpty()) {
+            throw invalid("Fator indisponível ou incompatível com a rede e o período");
+        }
+
         UUID activityId = UUID.randomUUID();
-        EmissionCalculation calculation = evaluate(category, input);
+        EmissionCalculation calculation = evaluate(category, input, selectedFactor);
         int inserted = jdbc.update("""
                 INSERT INTO atividades_emissoras(id, organizacao_id, membro_id, categoria, periodo_inicio, periodo_fim,
                     quantidade, unidade, estado, justificativa_pendencia, chave_idempotencia)
@@ -143,11 +147,12 @@ public class CarbonActivityService {
                 input.distance(), input.days());
     }
 
-    private EmissionCalculation evaluate(String category, CalculationInput input) {
+    private EmissionCalculation evaluate(String category, CalculationInput input, UUID selectedFactor) {
         if ("DESLOCAMENTO".equals(category) && !Transport.isMode(input.mode())) {
             return new EmissionCalculation(null, null, null, "Informe uma modalidade de transporte suportada.");
         }
-        var catalog = factors.findForCalculation(category, expectedScope(category), input.region(), input.mode());
+        var catalog = selectedFactor == null ? factors.findForCalculation(category, expectedScope(category), input.region(), input.mode())
+                : factors.selectedEnergy(selectedFactor, input.region(), input.start(), input.end());
         return EmissionCalculation.evaluate(catalog, input.region(), input.mode(), null,
                 input.occupancy(), input.quantity(), input.start(), input.end());
     }
@@ -259,7 +264,7 @@ public class CarbonActivityService {
         CalculationInput input = jdbc.queryForObject("""
                 SELECT a.periodo_inicio, a.periodo_fim, a.quantidade, a.unidade,
                        COALESCE(e.regiao_rede, d.regiao) AS regiao, d.modalidade, d.combustivel, d.ocupacao,
-                       d.distancia_ida_volta_km, d.dias_viagens
+                       d.distancia_ida_volta_km, d.dias_viagens, e.fator_selecionado_id
                 FROM atividades_emissoras a
                 LEFT JOIN dados_energia e ON e.atividade_id = a.id
                 LEFT JOIN dados_deslocamento d ON d.atividade_id = a.id
@@ -270,9 +275,19 @@ public class CarbonActivityService {
                 rs.getBigDecimal("distancia_ida_volta_km"), rs.getBigDecimal("dias_viagens"),
                 rs.getObject("periodo_inicio", LocalDate.class), rs.getObject("periodo_fim", LocalDate.class)),
                 activityId, organizationId);
+        if ("ENERGIA_ELETRICA".equals(category)) {
+            jdbc.update("""
+                    UPDATE dados_energia SET fator_selecionado_id = (
+                        SELECT r.fator_id FROM registros_emissao r JOIN fatores_emissao f ON f.id = r.fator_id
+                        WHERE r.atividade_id = ? AND r.vigente AND NOT f.sintetico
+                    ) WHERE atividade_id = ? AND fator_selecionado_id IS NULL
+                    """, activityId, activityId);
+        }
+        UUID selectedFactor = "ENERGIA_ELETRICA".equals(category) ? jdbc.queryForObject(
+                "SELECT fator_selecionado_id FROM dados_energia WHERE atividade_id = ?", UUID.class, activityId) : null;
         EmissionCalculation calculation = input.region() == null
                 ? new EmissionCalculation(null, null, null, "Informe a região ou rede elétrica para calcular.")
-                : evaluate(category, input);
+                : evaluate(category, input, selectedFactor);
         if (!revisedInputs && sameCalculation(activityId, calculation)) return;
         Integer nextRevision = jdbc.queryForObject(
                 "SELECT COALESCE(MAX(revisao), 0) + 1 FROM registros_emissao WHERE atividade_id = ?", Integer.class, activityId);

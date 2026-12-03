@@ -28,7 +28,7 @@ class FactorMigrationIntegrationTest {
                 connection.setSchema(schema);
                 String hash = new BCryptPasswordEncoder().encode("somente-fixture-de-migracao");
                 seedV4(sql, hash);
-                assertEquals(2, flyway.migrate().migrationsExecuted);
+                assertEquals(3, flyway.migrate().migrationsExecuted);
                 assertEquals(hash, value(sql, "SELECT senha_hash FROM usuarios"));
                 assertEquals("Organização de teste", value(sql, "SELECT nome FROM organizacoes"));
                 assertEquals("1", value(sql, "SELECT COUNT(*) FROM sessoes_autenticacao"));

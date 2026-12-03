@@ -73,10 +73,26 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
   const commute = kind === 'commute'
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
+  const [region, setRegion] = useState('SIN')
+  const [energyFactors, setEnergyFactors] = useState<Factor[] | null>(null)
+  const [factorError, setFactorError] = useState('')
+  const [selectedFactor, setSelectedFactor] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [formVersion, setFormVersion] = useState(0)
   const idempotencyKey = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (commute || !start || !end || !region.trim() || end < start) return
+    const controller = new AbortController()
+    const query = new URLSearchParams({ region: region.trim(), start, end })
+    void request('/factors/energy-choices?' + query, { signal: controller.signal }).then(readJson<Factor[]>).then((factors) => {
+      if (!controller.signal.aborted) { setEnergyFactors(factors); setSelectedFactor(factors.find((factor) => factor.sintetico)?.id ?? ''); setFactorError('') }
+    }).catch(() => {
+      if (!controller.signal.aborted) { setEnergyFactors(null); setFactorError('Não foi possível consultar os fatores disponíveis.') }
+    })
+    return () => controller.abort()
+  }, [commute, start, end, region, request])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -89,17 +105,21 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
       const activity = {
         idempotencyKey: idempotencyKey.current,
         ...activityPayload(fields, commute),
+        ...(!commute && selectedFactor ? { factorId: selectedFactor } : {}),
       }
       const path = commute ? '/carbon/activities/commutes' : '/carbon/activities/energy'
       const record = await readJson<Activity>(await request(path, jsonBody('POST', activity)))
       const message = record.emissionsKgCo2e === null
         ? `Registro salvo com cálculo pendente. ${record.justification ?? ''}`.trim()
-        : `Estimativa de teste registrada — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
+        : `Estimativa ${record.synthetic ? 'de teste' : 'com fator aprovado'} registrada — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
       idempotencyKey.current = null
       form.reset()
       setFormVersion((version) => version + 1)
       setStart('')
       setEnd('')
+      setRegion('SIN')
+      setEnergyFactors(null)
+      setSelectedFactor('')
       onCreated(message)
     } catch (error) {
       setError(errorMessage(error))
@@ -119,19 +139,25 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
         <div className="form-title"><span className="metric-icon"><Icon name={commute ? 'car' : 'energy'}/></span><div><h2>Novo registro</h2><p className="muted">Campos com * são obrigatórios.</p></div></div>
         <fieldset className="form-grid" disabled={busy}>
           {commute ? <TransportFields key={formVersion}/> : <label className="field">Consumo (kWh) *<input name="consumption" type="number" min="0.000001" step="0.000001" required placeholder="Ex.: 1250,5"/></label>}
-          <label className="field">{commute ? 'Região' : 'Rede elétrica'} *<input name="region" required maxLength={160} placeholder={commute ? 'Ex.: BR-SP' : 'Ex.: SIN'}/></label>
-          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => setStart(event.target.value)} max={end || undefined}/></label>
-          <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || undefined}/></label>
+          {commute ? <label className="field">Região *<input name="region" required maxLength={160} placeholder="Ex.: BR-SP"/></label> :
+            <label className="field">Rede elétrica *<input name="region" required maxLength={160} value={region} onChange={(event) => { setRegion(event.target.value); setEnergyFactors(null); setSelectedFactor('') }}/></label>}
+          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => { setStart(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} max={end || undefined}/></label>
+          <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => { setEnd(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} min={start || undefined}/></label>
         </fieldset>
+        {!commute && <div className="info-banner" aria-live="polite"><Icon name="info"/><div>
+          <strong>Fator para a rede e o período</strong>
+          {!start || !end || !region.trim() ? <p>Informe a rede e o período para consultar.</p> : factorError ? <p>{factorError}</p> : energyFactors === null ? <p>Consultando fatores…</p> : energyFactors.length === 0 ? <p>Nenhum fator disponível para esta rede e período.</p> : <label className="field">Selecione o fator<select required value={selectedFactor} onChange={(event) => setSelectedFactor(event.target.value)}><option value="">Selecione um fator</option>{energyFactors.map((factor) => <option key={factor.id} value={factor.id}>{factor.sintetico ? 'Teste sintético' : 'Aprovado'} · {factor.fonte} · {formatNumber(factor.valor)} kg CO₂e/kWh · {formatDate(factor.valido_desde)}{factor.valido_ate ? ` a ${formatDate(factor.valido_ate)}` : ' em diante'}</option>)}</select></label>}
+          {energyFactors?.find((factor) => factor.id === selectedFactor) && <p>{energyFactors.find((factor) => factor.id === selectedFactor)?.premissas}</p>}
+        </div></div>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <div className="form-actions"><button className="primary-button" disabled={busy}>{busy ? 'Salvando…' : 'Salvar registro'}</button></div>
+        <div className="form-actions"><button className="primary-button" disabled={busy || (!commute && !selectedFactor)}>{busy ? 'Salvando…' : 'Salvar registro'}</button></div>
       </form>
       <aside className="panel calc-card">
         <span className="metric-icon"><Icon name="info"/></span>
         <h2>Cálculo automático</h2>
         <p>{commute
           ? 'A estimativa de teste usa distância, dias e o fator da modalidade. Caminhada e bicicleta sem motor têm zero operacional direto.'
-          : 'Informe a rede que forneceu a eletricidade. O cálculo usa um fator fictício por kWh.'}</p>
+          : 'Escolha um fator compatível com a rede e todo o período de consumo.'}</p>
         <div className="calc-equation">E = Q × FE</div>
         <p>Sem fator compatível, o registro permanece pendente.</p>
       </aside>
@@ -160,7 +186,7 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
   return <>
     <PageHeading title="Histórico" description={registerCommute
       ? 'Consulte seus deslocamentos e as estimativas com fatores fictícios.'
-      : 'Consulte os registros da organização e suas estimativas com fatores fictícios.'}>
+      : 'Consulte os registros da organização e suas estimativas.'}>
       {registerCommute && <button className="primary-button" onClick={registerCommute}><Icon name="plus"/>Registrar deslocamento</button>}
       <button className="secondary-button" onClick={reload} disabled={loading}><Icon name="refresh"/>Atualizar</button>
     </PageHeading>
@@ -186,7 +212,7 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
             <td>{formatDate(item.periodStart)} a {formatDate(item.periodEnd)}</td>
             <td>{formatNumber(item.quantity)} {item.unit}</td>
             <td><Status state={item.state}/></td>
-            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}</td>
+            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e · ${item.synthetic ? 'teste' : 'fator aprovado'}`}</td>
             <td><button className="link-button" onClick={() => setSelected(item)}>Ver revisões</button></td>
           </tr>)}</tbody>
         </table>
@@ -275,7 +301,7 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
       setEditing(false)
       setNotice(updated.emissionsKgCo2e === null
         ? updated.justification ?? 'O cálculo continua pendente.'
-        : `Estimativa de teste atualizada — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
+        : `Estimativa ${updated.synthetic ? 'de teste' : 'com fator aprovado'} atualizada — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
     } catch (reason) {
       setReprocessError(errorMessage(reason))
     } finally {
