@@ -42,3 +42,9 @@ A validação de 24 de novembro deixou pendentes criação e convite de usuário
 
 - T-23 e T-24, conforme D-021. Em Chrome com API e dados sintéticos isolados, a sessão permaneceu ativa após duas atualizações e o logout impediu sua restauração posterior.
 - A suíte de backend em PostgreSQL 18.6 isolado passou com 42 testes, incluindo cookie HttpOnly, restauração, proteção de requisições, logout e revogação após mudança de papel. O login bearer continua coberto pela suíte. Web lint e build passaram.
+
+### Edição e exclusão de registros
+
+- T-25 e T-26, conforme D-022. A suíte do backend passou com 44 testes em PostgreSQL 18.6 isolado, incluindo V6 sobre dados existentes. Os testes verificam isolamento, preservação de cálculo e retirada do dashboard, edição e exclusão de metas e ações, revogação de sessão após exclusão de membro e conflito por e-mail duplicado.
+- Web: lint e build passaram. No Chrome com dados sintéticos e API isolada, edição e exclusão de emissão, meta, ação e membro foram exercitadas nas telas.
+- Mobile: `flutter analyze` e cinco testes existentes passaram. A edição/exclusão de membro e a exclusão de deslocamento foram integradas ao aplicativo. A validação desses fluxos em dispositivo segue pendente.

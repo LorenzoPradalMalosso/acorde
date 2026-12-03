@@ -20,10 +20,7 @@ public class GoalService {
 
     @Transactional
     public GoalResponse create(UUID organizationId, CreateGoalRequest request) {
-        if (request.basePeriodEnd().isBefore(request.basePeriodStart())
-                || !List.of("ENERGIA_ELETRICA", "DESLOCAMENTO").contains(request.category())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "Categoria ou período-base inválido.");
-        }
+        validate(request);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO metas_carbono(id, organizacao_id, categoria, periodo_base_inicio, periodo_base_fim,
@@ -38,7 +35,7 @@ public class GoalService {
         return jdbc.query("""
                 SELECT id, categoria, periodo_base_inicio, periodo_base_fim, valor_base_kg_co2e,
                     percentual_alvo, prazo, estado
-                FROM metas_carbono WHERE organizacao_id = ? ORDER BY prazo, criado_em
+                FROM metas_carbono WHERE organizacao_id = ? AND excluido_em IS NULL ORDER BY prazo, criado_em
                 """, (rs, row) -> new GoalResponse(rs.getObject("id", UUID.class), rs.getString("categoria"),
                 rs.getDate("periodo_base_inicio").toLocalDate(), rs.getDate("periodo_base_fim").toLocalDate(),
                 rs.getBigDecimal("valor_base_kg_co2e"), rs.getBigDecimal("percentual_alvo"),
@@ -46,11 +43,42 @@ public class GoalService {
     }
 
     @Transactional
+    public GoalResponse update(UUID id, UUID organizationId, CreateGoalRequest request) {
+        validate(request);
+        if (jdbc.update("""
+                UPDATE metas_carbono SET categoria = ?, periodo_base_inicio = ?, periodo_base_fim = ?,
+                    valor_base_kg_co2e = ?, percentual_alvo = ?, prazo = ?, atualizado_em = CURRENT_TIMESTAMP
+                WHERE id = ? AND organizacao_id = ? AND excluido_em IS NULL
+                """, request.category(), request.basePeriodStart(), request.basePeriodEnd(), request.baseValueKgCo2e(),
+                request.targetPercent(), request.dueDate(), id, organizationId) == 0) throw notFound();
+        return get(id, organizationId);
+    }
+
+    @Transactional
+    public void delete(UUID id, UUID organizationId) {
+        if (jdbc.update("UPDATE metas_carbono SET excluido_em = CURRENT_TIMESTAMP WHERE id = ? AND organizacao_id = ? AND excluido_em IS NULL",
+                id, organizationId) == 0) throw notFound();
+        jdbc.update("UPDATE acoes_reducao SET excluido_em = CURRENT_TIMESTAMP WHERE meta_id = ? AND organizacao_id = ? AND excluido_em IS NULL",
+                id, organizationId);
+    }
+
+    private void validate(CreateGoalRequest request) {
+        if (request.basePeriodEnd().isBefore(request.basePeriodStart())
+                || !List.of("ENERGIA_ELETRICA", "DESLOCAMENTO").contains(request.category())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "Categoria ou período-base inválido.");
+        }
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "resource_not_found", "Meta não encontrada.");
+    }
+
+    @Transactional
     public GoalResponse updateState(UUID id, UUID organizationId, String state) {
         if (!STATES.contains(state)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "Estado de meta inválido.");
         }
-        if (jdbc.update("UPDATE metas_carbono SET estado = ?, atualizado_em = CURRENT_TIMESTAMP WHERE organizacao_id = ? AND id = ?",
+        if (jdbc.update("UPDATE metas_carbono SET estado = ?, atualizado_em = CURRENT_TIMESTAMP WHERE organizacao_id = ? AND id = ? AND excluido_em IS NULL",
                 state, organizationId, id) == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "resource_not_found", "Meta não encontrada.");
         }
@@ -61,7 +89,7 @@ public class GoalService {
         return jdbc.queryForObject("""
                 SELECT id, categoria, periodo_base_inicio, periodo_base_fim, valor_base_kg_co2e,
                     percentual_alvo, prazo, estado
-                FROM metas_carbono WHERE organizacao_id = ? AND id = ?
+                FROM metas_carbono WHERE organizacao_id = ? AND id = ? AND excluido_em IS NULL
                 """, (rs, row) -> new GoalResponse(rs.getObject("id", UUID.class), rs.getString("categoria"),
                 rs.getDate("periodo_base_inicio").toLocalDate(), rs.getDate("periodo_base_fim").toLocalDate(),
                 rs.getBigDecimal("valor_base_kg_co2e"), rs.getBigDecimal("percentual_alvo"),

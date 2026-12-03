@@ -30,6 +30,8 @@
 | T-22 | Cadastro de empresa com dados inválidos ou e-mail existente | A API recusa a requisição sem criar empresa, usuário ou vínculo adicionais | Passou na API em PostgreSQL 18.6 isolado |
 | T-23 | Atualização da página durante sessão Web válida | A sessão é revalidada e o usuário continua autenticado | Passou no Chrome com API e PostgreSQL isolados |
 | T-24 | Logout ou mudança de papel em sessão Web | Cookie deixa de autenticar. Alterações sem cabeçalho de proteção são recusadas | Passou na API em PostgreSQL 18.6 isolado; logout também verificado no Chrome |
+| T-25 | Editar e excluir emissão própria | Edição gera revisão. Exclusão retira a atividade das consultas e do dashboard e preserva os cálculos | Passou na API em PostgreSQL 18.6 isolado e no Chrome |
+| T-26 | Editar e excluir metas, ações e membros | API mantém isolamento organizacional, preserva vínculos, revoga sessões removidas e exclui ações vinculadas à meta | Passou na API em PostgreSQL 18.6 isolado e no Chrome |
 
 ## Método e dados de teste
 

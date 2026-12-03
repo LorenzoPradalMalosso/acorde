@@ -90,6 +90,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
   bool _registeringCompany = false;
   String? _registrationSuccess;
   bool _memberFormOpen = false;
+  String? _editingMemberId;
   bool _showMemberPassword = false;
   String _newMemberRole = 'COLABORADOR';
   _Destination _destination = _Destination.home;
@@ -264,8 +265,12 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       _error = null;
     });
     try {
-      final response = await http.post(
-        _membersEndpoint,
+      final editingId = _editingMemberId;
+      final save = editingId == null ? http.post : http.put;
+      final response = await save(
+        editingId == null
+            ? _membersEndpoint
+            : Uri.parse('$_membersEndpoint/$editingId'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -273,7 +278,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         body: jsonEncode({
           'name': _memberNameController.text.trim(),
           'email': _memberEmailController.text.trim(),
-          'password': _memberPasswordController.text,
+          if (editingId == null) 'password': _memberPasswordController.text,
           'role': _newMemberRole,
         }),
       );
@@ -283,17 +288,27 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         return;
       }
       final body = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode != 201) {
+      if (response.statusCode != (editingId == null ? 201 : 200)) {
         throw Exception(
           body['message'] ?? 'Não foi possível cadastrar o membro.',
         );
       }
       setState(() {
-        _members = [..._members, body];
+        _members = editingId == null
+            ? [..._members, body]
+            : [
+                for (final member in _members)
+                  if (member['id'] == editingId) body else member,
+              ];
         _discardMemberRegistration();
       });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Membro cadastrado.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            editingId == null ? 'Membro cadastrado.' : 'Membro atualizado.',
+          ),
+        ),
+      );
     } catch (error) {
       if (mounted && token == _accessToken) {
         setState(() => _error = _messageFrom(error));
@@ -305,11 +320,45 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
 
   void _discardMemberRegistration() {
     _memberFormOpen = false;
+    _editingMemberId = null;
     _showMemberPassword = false;
     _newMemberRole = 'COLABORADOR';
     _memberNameController.clear();
     _memberEmailController.clear();
     _memberPasswordController.clear();
+  }
+
+  Future<void> _deleteItem(String path, VoidCallback onDeleted) async {
+    final token = _accessToken;
+    if (token == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final response = await http.delete(
+        Uri.parse('$_baseUrl/api/$path'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (!mounted || token != _accessToken) return;
+      if (response.statusCode == 401) {
+        _clearSession('A sessão expirou. Entre novamente.');
+        return;
+      }
+      if (response.statusCode != 204) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        throw Exception(body['message'] ?? 'Não foi possível excluir.');
+      }
+      setState(onDeleted);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Registro excluído.')));
+    } catch (error) {
+      if (mounted && token == _accessToken) {
+        setState(() => _error = _messageFrom(error));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _loadActivities() async {

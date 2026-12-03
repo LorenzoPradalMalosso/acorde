@@ -166,7 +166,7 @@ public class CarbonActivityService {
         UUID member = claimUuid(jwt, "member_id");
         boolean manager = "GESTOR".equals(jwt.getClaimAsString("role"));
         return jdbc.query(ACTIVITY_ROWS + """
-                WHERE a.organizacao_id = ? AND (? = TRUE OR a.membro_id = ?)
+                WHERE a.organizacao_id = ? AND a.excluido_em IS NULL AND (? = TRUE OR a.membro_id = ?)
                 ORDER BY a.periodo_inicio DESC, a.criado_em DESC
                 """, mapper(member, manager), organization, manager, member);
     }
@@ -174,6 +174,16 @@ public class CarbonActivityService {
     @Transactional(readOnly = true)
     public ActivityResponse find(UUID activityId, Jwt jwt) {
         return find(activityId, claimUuid(jwt, "organization_id"), jwt);
+    }
+
+    @Transactional
+    public void delete(UUID activityId, Jwt jwt) {
+        UUID organizationId = claimUuid(jwt, "organization_id");
+        UUID memberId = claimUuid(jwt, "member_id");
+        String category = lockOwnedActivity(activityId, organizationId, memberId);
+        requireRole(jwt, "ENERGIA_ELETRICA".equals(category) ? MemberRole.GESTOR : MemberRole.COLABORADOR);
+        jdbc.update("UPDATE atividades_emissoras SET excluido_em = CURRENT_TIMESTAMP WHERE id = ? AND organizacao_id = ?",
+                activityId, organizationId);
     }
 
     @Transactional
@@ -236,7 +246,7 @@ public class CarbonActivityService {
     public void reprocessLegacy(UUID activityId) {
         var activity = jdbc.query("""
                 SELECT a.organizacao_id, a.categoria FROM atividades_emissoras a
-                WHERE a.id = ? AND a.estado IN ('PENDENTE', 'VALIDA')
+                WHERE a.id = ? AND a.excluido_em IS NULL AND a.estado IN ('PENDENTE', 'VALIDA')
                 FOR UPDATE
                 """, rs -> rs.next() ? new LegacyActivity(rs.getObject("organizacao_id", UUID.class),
                 rs.getString("categoria")) : null, activityId);
@@ -290,7 +300,7 @@ public class CarbonActivityService {
     private String lockOwnedActivity(UUID activityId, UUID organizationId, UUID memberId) {
         String category = jdbc.query("""
                 SELECT categoria FROM atividades_emissoras
-                WHERE id = ? AND organizacao_id = ? AND membro_id = ?
+                WHERE id = ? AND organizacao_id = ? AND membro_id = ? AND excluido_em IS NULL
                 FOR UPDATE
                 """, rs -> rs.next() ? rs.getString("categoria") : null, activityId, organizationId, memberId);
         if (category == null) {
@@ -343,7 +353,7 @@ public class CarbonActivityService {
         boolean manager = "GESTOR".equals(jwt.getClaimAsString("role"));
         UUID member = claimUuid(jwt, "member_id");
         List<ActivityResponse> rows = jdbc.query(ACTIVITY_ROWS + """
-                WHERE a.id = ? AND a.organizacao_id = ? AND (? = TRUE OR a.membro_id = ?)
+                WHERE a.id = ? AND a.organizacao_id = ? AND a.excluido_em IS NULL AND (? = TRUE OR a.membro_id = ?)
                 """, mapper(member, manager), id, organization, manager, member);
         if (rows.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "resource_not_found", "Recurso não encontrado");
         return rows.getFirst();

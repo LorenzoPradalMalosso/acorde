@@ -25,6 +25,8 @@
 | `POST /api/auth/logout` | 401 | Revoga a própria sessão | Revoga a própria sessão |
 | `GET /api/organizations/{organizationId}/members` | 401 | Lista membros da organização da sessão | 403 |
 | `POST /api/organizations/{organizationId}/members` | 401 | Cadastra colaborador ou gestor na organização da sessão | 403 |
+| `PUT /api/organizations/{organizationId}/members/{memberId}` | 401 | Edita nome, e-mail e papel de membro da organização | 403 |
+| `DELETE /api/organizations/{organizationId}/members/{memberId}` | 401 | Desativa vínculo de outro membro da organização | 403 |
 | `PATCH /api/organizations/{organizationId}/members/{memberId}/role` | 401 | Altera papel de outro membro ativo da própria organização | 403 |
 
 O identificador de organização no caminho é conferido contra o vínculo gravado e validado no login; ele nunca define o escopo sozinho. A consulta de membros filtra pela organização autenticada e o membro alvo do PATCH é carregado por `(memberId, organizationId)`. Acesso a outra organização retorna 404 para não revelar se o recurso existe. Um gestor não pode alterar o próprio papel nem rebaixar o último gestor ativo. Mudanças de papel invalidam as sessões anteriores do membro.
@@ -127,6 +129,12 @@ Requer papel `GESTOR` e organização igual à sessão. Responde lista de `id`, 
 O papel é obrigatório e aceita `COLABORADOR` ou `GESTOR`. A senha inicial precisa ter pelo menos 12 caracteres e até 72 bytes em UTF-8. O gestor define a senha no cadastro e a entrega ao novo membro por um canal privado.
 
 A resposta `201` usa o mesmo objeto da listagem (`id`, `name`, `email`, `role`, `joinedAt`). A conta e o vínculo ativo são criados na mesma transação. O novo membro pode usar o login existente imediatamente. Um e-mail já cadastrado retorna `409 email_unavailable`, inclusive quando a diferença é de maiúsculas ou minúsculas. Uma senha que excede o limite de bytes retorna `400 invalid_password` se passar pela validação do limite de caracteres.
+
+### `PUT` e `DELETE /api/organizations/{organizationId}/members/{memberId}`
+
+Um gestor edita o nome, e-mail e papel com `{"name":"Nome","email":"membro@example.test","role":"COLABORADOR"}`. Alterar o próprio papel e rebaixar o último gestor seguem as restrições existentes. Contas com vínculos ativos em mais de uma organização não podem ter nome ou e-mail alterados por esse endpoint. Um e-mail já utilizado gera conflito.
+
+Excluir desativa o vínculo, mantém atividades e ações associadas e revoga as sessões do membro. Não é permitido remover o próprio vínculo nem o último gestor ativo. As ações existentes continuam com o responsável original e podem ser reatribuídas por um gestor.
 
 ### `PATCH /api/organizations/{organizationId}/members/{memberId}/role`
 

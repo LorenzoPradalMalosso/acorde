@@ -65,6 +65,10 @@ Requer `GESTOR`; cria meta na organização autenticada, inicialmente no estado 
 
 Requer `GESTOR`. Lista somente metas da organização da sessão.
 
+### `PUT /api/goals/{goalId}` e `DELETE /api/goals/{goalId}`
+
+Requerem `GESTOR`. A edição recebe os mesmos campos da criação e mantém o estado. A exclusão lógica retira a meta e suas ações vinculadas das listas, preservando seus registros no banco.
+
 ### `PATCH /api/goals/{goalId}/state`
 
 Requer `GESTOR`. Atualiza o estado da meta para `ATIVA`, `CONCLUIDA` ou `CANCELADA`, sempre limitado à organização autenticada. Esta mudança é operacional e não calcula percentual de redução.
@@ -90,6 +94,10 @@ Nova ação começa em `PLANEJADA`.
 ### `GET /api/actions`
 
 Gestor recebe ações da própria organização; colaborador recebe somente as ações atribuídas ao seu `member_id`.
+
+### `PUT /api/actions/{actionId}` e `DELETE /api/actions/{actionId}`
+
+Requerem `GESTOR`. A edição recebe os mesmos campos da criação, valida a meta e o responsável ativos e mantém o estado. A exclusão lógica retira a ação das listas e preserva o registro no banco.
 
 ### `PATCH /api/actions/{actionId}/state`
 

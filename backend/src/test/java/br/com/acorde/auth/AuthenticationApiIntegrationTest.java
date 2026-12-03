@@ -38,6 +38,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -241,6 +242,71 @@ class AuthenticationApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[?(@.id == '" + memberId + "')].email").value(hasItem(email)));
         }
+    }
+
+    @Test
+    void deletingActivityRemovesItFromDashboardAndPreservesCalculation() throws Exception {
+        String manager = login("gestora-a@example.test", PASSWORD, organizationAId);
+        String other = login("gestor-b@example.test", PASSWORD, organizationBId);
+        UUID activityId = registerEnergyFixture(manager);
+        mvc.perform(delete("/api/carbon/activities/" + activityId).header("Authorization", bearer(other)))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/carbon/activities/" + activityId).header("Authorization", bearer(manager)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/carbon/activities/" + activityId).header("Authorization", bearer(manager)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/dashboard").header("Authorization", bearer(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.activityCount").value(0));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM registros_emissao WHERE atividade_id = ?", Integer.class, activityId));
+        simulationBackfill.run(null);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM registros_emissao WHERE atividade_id = ?", Integer.class, activityId));
+    }
+
+    @Test
+    void managerEditsAndDeletesGoalsActionsAndMembersWithIsolation() throws Exception {
+        String manager = login("gestora-a@example.test", PASSWORD, organizationAId);
+        String colleague = login("colaborador-a@example.test", PASSWORD, organizationAId);
+        String other = login("gestor-b@example.test", PASSWORD, organizationBId);
+        String goal = objectMapper.writeValueAsString(Map.of("category", "ENERGIA_ELETRICA", "basePeriodStart", "2026-01-01",
+                "basePeriodEnd", "2026-12-31", "baseValueKgCo2e", 100, "targetPercent", 20, "dueDate", "2027-12-31"));
+        String goalId = objectMapper.readTree(mvc.perform(post("/api/goals").header("Authorization", bearer(manager))
+                .contentType(MediaType.APPLICATION_JSON).content(goal)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(put("/api/goals/" + goalId).header("Authorization", bearer(other)).contentType(MediaType.APPLICATION_JSON).content(goal))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/goals/" + goalId).header("Authorization", bearer(manager)).contentType(MediaType.APPLICATION_JSON)
+                        .content(goal.replace("\"targetPercent\":20", "\"targetPercent\":25")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.targetPercent").value(25));
+        String action = objectMapper.writeValueAsString(Map.of("goalId", goalId, "responsibleMemberId", collaboratorAId,
+                "title", "Ação de teste", "dueDate", "2027-12-31"));
+        String actionId = objectMapper.readTree(mvc.perform(post("/api/actions").header("Authorization", bearer(manager))
+                .contentType(MediaType.APPLICATION_JSON).content(action)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(put("/api/actions/" + actionId).header("Authorization", bearer(colleague)).contentType(MediaType.APPLICATION_JSON).content(action))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/actions/" + actionId).header("Authorization", bearer(manager)).contentType(MediaType.APPLICATION_JSON)
+                        .content(action.replace("Ação de teste", "Ação editada")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Ação editada"));
+        mvc.perform(delete("/api/actions/" + actionId).header("Authorization", bearer(other))).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/actions/" + actionId).header("Authorization", bearer(colleague))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/actions/" + actionId).header("Authorization", bearer(manager))).andExpect(status().isNoContent());
+        String linkedActionId = objectMapper.readTree(mvc.perform(post("/api/actions").header("Authorization", bearer(manager))
+                .contentType(MediaType.APPLICATION_JSON).content(action)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        String duplicateMember = objectMapper.writeValueAsString(Map.of("name", "Nome", "email", "gestor-b@example.test", "role", "COLABORADOR"));
+        mvc.perform(put(membersPath(organizationAId) + "/" + collaboratorAId).header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content(duplicateMember))
+                .andExpect(status().isConflict());
+        String updatedMember = objectMapper.writeValueAsString(Map.of("name", "Nome atualizado", "email", "atualizado@example.test", "role", "COLABORADOR"));
+        mvc.perform(put(membersPath(organizationAId) + "/" + collaboratorAId).header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content(updatedMember))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Nome atualizado"));
+        mvc.perform(delete(membersPath(organizationAId) + "/" + collaboratorAId).header("Authorization", bearer(manager)))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(colleague))).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/goals/" + goalId).header("Authorization", bearer(manager))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/actions").header("Authorization", bearer(manager))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM acoes_reducao WHERE id = ? AND excluido_em IS NOT NULL", Integer.class, UUID.fromString(linkedActionId)));
     }
 
     @Test

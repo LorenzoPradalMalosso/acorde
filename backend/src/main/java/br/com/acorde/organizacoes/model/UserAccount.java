@@ -45,4 +45,9 @@ public class UserAccount {
     public String getPasswordHash() { return passwordHash; }
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void updateContact(String name, String email) {
+        this.name = name;
+        this.email = email;
+    }
 }
