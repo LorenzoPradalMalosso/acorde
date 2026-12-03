@@ -4,13 +4,10 @@ import br.com.acorde.carbono.dto.Transport;
 import br.com.acorde.fatores.dto.FactorImportRequest;
 import br.com.acorde.platform.errors.ApiException;
 import java.net.URI;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -25,19 +22,13 @@ public class FactorCatalogService {
     private static final Set<String> STATUSES = Set.of("LEGADO", "RASCUNHO", "APROVADO", "RETIRADO");
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
-    private final Set<UUID> operators;
-
-    public FactorCatalogService(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc,
-                                @Value("${acorde.factors.operator-member-ids:}") String configuredOperators) {
+    public FactorCatalogService(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc) {
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
-        this.operators = Arrays.stream(configuredOperators.split(",")).map(String::trim).filter(id -> !id.isEmpty())
-                .map(UUID::fromString).collect(Collectors.toUnmodifiableSet());
     }
 
     public boolean canManage(Jwt jwt) {
-        return "GESTOR".equals(jwt.getClaimAsString("role"))
-                && operators.contains(UUID.fromString(jwt.getClaimAsString("member_id")));
+        return "GESTOR".equals(jwt.getClaimAsString("role"));
     }
 
     @Transactional(readOnly = true)
@@ -160,7 +151,7 @@ public class FactorCatalogService {
     }
 
     private UUID requireOperator(Jwt jwt) {
-        if (!canManage(jwt)) throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Acesso restrito à curadoria de fatores");
+        if (!canManage(jwt)) throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "Apenas gestores podem gerenciar fatores");
         return UUID.fromString(jwt.getClaimAsString("member_id"));
     }
 

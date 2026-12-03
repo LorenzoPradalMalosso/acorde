@@ -51,7 +51,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = "acorde.factors.operator-member-ids=10000000-0000-0000-0000-000000000001")
+@SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuthenticationApiIntegrationTest {
@@ -285,6 +285,41 @@ class AuthenticationApiIntegrationTest {
                 "periodStart", "2024-01-01", "periodEnd", "2024-01-31", "region", "SIN", "consumptionKwh", 100, "factorId", factor));
         mvc.perform(post("/api/carbon/activities/energy").header("Authorization", bearer(manager))
                         .contentType(MediaType.APPLICATION_JSON).content(wrongPeriod)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void managersCanApproveAndRetireFactorsButCollaboratorsCannot() throws Exception {
+        String manager = login("gestor-b@example.test", PASSWORD, organizationBId);
+        String collaborator = login("colaborador-b@example.test", PASSWORD, organizationBId);
+        UUID factor = UUID.randomUUID();
+        mvc.perform(get("/api/factors/catalog").header("Authorization", bearer(manager)))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/factors/catalog").header("Authorization", bearer(collaborator)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/factors/energy-regions").header("Authorization", bearer(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").value(hasItem("SIN")));
+        mvc.perform(post("/api/factors/manage/imports").header("Authorization", bearer(collaborator))
+                        .contentType(MediaType.APPLICATION_JSON).content(energyManifest(factor, "0.3")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/factors/manage/imports").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content(energyManifest(factor, "0.3")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/factors/catalog").header("Authorization", bearer(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id == '" + factor + "')].status").value(hasItem("RASCUNHO")));
+        mvc.perform(post("/api/factors/manage/" + factor + "/approve").header("Authorization", bearer(collaborator))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Teste\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/factors/manage/" + factor + "/approve").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Teste\"}"))
+                .andExpect(status().isNoContent());
+        assertEquals(managerBId, jdbc.queryForObject("SELECT aprovado_por FROM fatores_emissao WHERE id = ?", UUID.class, factor));
+        mvc.perform(post("/api/factors/manage/" + factor + "/retire").header("Authorization", bearer(collaborator))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Teste\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/factors/manage/" + factor + "/retire").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reference\":\"Teste\"}"))
+                .andExpect(status().isNoContent());
+        assertEquals(managerBId, jdbc.queryForObject("SELECT retirado_por FROM fatores_emissao WHERE id = ?", UUID.class, factor));
     }
 
     @Test
@@ -748,12 +783,13 @@ class AuthenticationApiIntegrationTest {
         UUID factor = UUID.randomUUID();
         String manifest = energyManifest(factor, "0.30");
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        mvc.perform(get(path).header("Authorization", bearer(regularManager))).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", bearer(regularManager))).andExpect(status().isOk());
         mvc.perform(post(path + "/imports").header("Authorization", bearer(regularManager))
-                        .contentType(MediaType.APPLICATION_JSON).content(manifest)).andExpect(status().isForbidden());
+                        .contentType(MediaType.APPLICATION_JSON).content(manifest)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.inserted").value(1));
         mvc.perform(post(path + "/imports").header("Authorization", bearer(curator))
                         .contentType(MediaType.APPLICATION_JSON).content(manifest))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.inserted").value(1));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unchanged").value(1));
         mvc.perform(post(path + "/imports").header("Authorization", bearer(curator))
                         .contentType(MediaType.APPLICATION_JSON).content(manifest))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unchanged").value(1));

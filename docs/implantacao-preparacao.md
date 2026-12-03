@@ -43,7 +43,7 @@ Quando a revisão com a V5 chegar a `main`, o fluxo de deploy existente deve ini
 
 | Variável adicional no Render | Valor e uso |
 |---|---|
-| `ACORDE_FACTOR_OPERATOR_MEMBER_IDS` | Opcional. UUIDs de vínculos de gestores curadores, separados por vírgula. Sem valor, a curadoria fica fechada e as consultas continuam funcionando. Use `memberId` de `GET /api/auth/me`. |
+| Curadoria de fatores | Qualquer gestor autenticado pode revisar, aprovar e retirar fatores no catálogo global. Não é necessária configuração de IDs no backend. |
 
 O cálculo de teste dispensa variáveis de ambiente adicionais. `ACORDE_ACADEMIC_DEMO_ENABLED` e `ACORDE_ACADEMIC_DEMO_ORGANIZATION_IDS` deixaram de ser lidas pela API. A partida cadastra o lote `DEMO-ACADEMICA-2` de forma idempotente. Registros pendentes e cálculos legados com fator não sintético são recalculados com os dados disponíveis. A API preserva as versões anteriores e agrega os resultados fictícios vigentes no dashboard principal. O perfil `local-demo` continua disponível para criar contas locais de exemplo em banco vazio.
 

@@ -36,4 +36,12 @@ public class EmissionFactorController {
         if (code == null || code.equals("*") || end.isBefore(start)) return List.of();
         return factors.energyChoices(code, start, end);
     }
+
+    @GetMapping("/catalog")
+    @PreAuthorize("hasRole('GESTOR')")
+    public List<Map<String, Object>> catalog() { return factors.allFactors(); }
+
+    @GetMapping("/energy-regions")
+    @PreAuthorize("hasRole('GESTOR')")
+    public List<String> energyRegions() { return factors.energyRegions(); }
 }

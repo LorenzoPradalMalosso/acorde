@@ -84,12 +84,16 @@ Consulta os fatores de teste disponíveis para a categoria, data e rede/região.
 
 ### Curadoria autorizada
 
-- `GET /api/factors/manage/access` informa se o gestor pertence à lista de vínculos habilitados.
+- `GET /api/factors/catalog` lista o catálogo para gestores, com situação e natureza dos fatores.
+- `GET /api/factors/energy-regions` lista as redes com fatores aprovados utilizáveis, além de SIN quando há fator sintético de teste. A escolha do fator continua sujeita à rede e ao período completos.
+- `POST /api/factors/manage/imports` aceita rascunhos enviados por gestores. Gestores também podem aprovar e retirar fatores.
+
+- `GET /api/factors/manage/access` informa se o perfil autenticado pode gerenciar fatores.
 - `GET /api/factors/manage?status=RASCUNHO&offset=0` lista versões e situação em páginas de 50.
 - `POST /api/factors/manage/imports` importa um manifesto como rascunho e retorna as contagens `inserted` e `unchanged`.
 - `POST /api/factors/manage/{id}/approve` publica o fator após validação de sobreposição. `POST /api/factors/manage/{id}/retire` o retira. Ambos recebem `{"reference":"…"}` e respondem `204`.
 
-A lista de vínculos é configurada no backend. Gestores comuns e colaboradores não alteram o catálogo global. Consulte o [procedimento de carga](../metodologia-carbono.md#carga-controlada).
+Gestores de qualquer organização podem gerenciar o catálogo global. Colaboradores não podem alterá-lo. Consulte o [procedimento de carga](../metodologia-carbono.md#carga-controlada).
 
 ## Seleção e cálculo
 
