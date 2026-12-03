@@ -7,7 +7,7 @@
 | Código | Requisito | Resultado esperado no MVP |
 |---|---|---|
 | RF-v2-01 | Autenticação e perfis | Login por e-mail/senha e autorização de gestor/colaborador no backend |
-| RF-v2-02 | Organizações e membros | Vínculo de usuários a organizações; leituras e alterações isoladas por organização |
+| RF-v2-02 | Organizações e membros | Cadastro de empresa com primeiro gestor e vínculo de usuários a organizações. Gestores cadastram novos colaboradores e gestores na própria organização. Leituras e alterações são isoladas por organização. |
 | RF-v2-03 | Registro de atividades emissoras | Gestores registram consumo de energia na Web. Colaboradores registram o próprio deslocamento casa–trabalho na Web ou no Mobile. As atividades têm quantidade, unidade e período. |
 | RF-v2-04 | Fatores de emissão | Curadoria autorizada, com importação idempotente, aprovação e retirada de versões. Exigir fonte, escopo, unidade, rede ou região, validade e premissas. |
 | RF-v2-05 | Cálculo rastreável | Calcular kg CO₂e no backend quando atividade e fator forem compatíveis. Reter fator, valores aplicados e modalidade, combustível e alocação para mobilidade. |

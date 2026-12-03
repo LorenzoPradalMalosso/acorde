@@ -20,7 +20,7 @@ Demonstrar uma jornada integrada que registra duas fontes selecionadas de emiss�
 
 | Entrega | Critério de aceite proposto | Requisitos |
 |---|---|---|
-| Autenticação e organizações | Login válido/inválido, perfil reconhecido e dados isolados por organização | RF-v2-01/02 |
+| Autenticação e organizações | Cadastro de empresa com primeiro gestor, login válido/inválido, perfil reconhecido, cadastro de membros por gestor e dados isolados por organização | RF-v2-01/02 |
 | Energia | Gestor registra kWh, período e localização/rede necessária ao fator; registro persiste | RF-v2-03 |
 | Mobilidade | Colaborador registra deslocamento sem GPS automático; unidades e dados necessários validados | RF-v2-03 |
 | Fatores | Fator tem fonte, versão, validade, região, escopo, unidades e premissas; histórico usado pelo cálculo é preservado | RF-v2-04 |

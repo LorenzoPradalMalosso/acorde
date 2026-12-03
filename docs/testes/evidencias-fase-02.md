@@ -24,4 +24,16 @@ O PostgreSQL 18.6 temporário foi encerrado após o teste. O serviço PostgreSQL
 
 ## Limites
 
-Os testes não cobrem criação/convite de usuários, recuperação de senha, MFA, refresh token, CORS de produção nem autorização de módulos de negócio. O MVP exige novo login quando o access token de 15 minutos expira. Compatibilidade de release Android/iOS e conformidade integral WCAG/eMAG continuam sem validação.
+A validação de 24 de novembro deixou pendentes criação e convite de usuários, recuperação de senha, MFA, refresh token, CORS de produção e autorização de módulos de negócio. O MVP exige novo login quando o access token de 15 minutos expira. Compatibilidade de release Android/iOS e conformidade integral WCAG/eMAG continuam sem validação.
+
+## Cadastro de membros em 3 de dezembro de 2026
+
+- T-19 e T-20, conforme D-019. `backend/mvnw.cmd test` passou em PostgreSQL 18.6 isolado com 38 testes. A suíte verifica cadastro e login de ambos os perfis, hash da senha, vínculo à organização da sessão, negação a anônimo/colaborador/gestor de outra organização, dados inválidos e unicidade sob concorrência.
+- Web: `npm run lint` e `npm run build` passaram. Em Chrome com a API e um banco isolado com dados sintéticos, a tela **Equipe** cadastrou os dois perfis, listou os membros e exibiu a rejeição de e-mail duplicado. As duas contas novas entraram com suas permissões. A tela também foi verificada em largura de 390 px quanto a transbordamento horizontal da página.
+- Mobile: `flutter analyze` e `flutter test` passaram com quatro testes de widget. O teste de cadastro verifica a seleção de Gestor, a requisição autenticada ao endpoint da organização e a atualização da lista com a resposta simulada da API. A validação em dispositivo Android/iOS segue pendente.
+
+### Cadastro de empresa e primeiro gestor
+
+- T-21 e T-22, conforme D-020. `backend/mvnw.cmd test` passou com 40 testes em PostgreSQL 18.6 isolado. A suíte verifica o cadastro público, o login como gestor, o isolamento da empresa e a rejeição de dados inválidos e e-mail existente sem criar registros adicionais.
+- Web: `npm run lint` e `npm run build` passaram. Em Chrome com API e dados sintéticos isolados, a empresa foi cadastrada e o primeiro gestor entrou e consultou sua equipe.
+- Mobile: `flutter analyze` e cinco testes de widget passaram. O novo teste verifica o envio do cadastro e o retorno ao login com API simulada. A validação em dispositivo permanece pendente.

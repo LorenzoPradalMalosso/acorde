@@ -53,8 +53,18 @@ class AuthenticationScreen extends StatefulWidget {
 
 class _AuthenticationScreenState extends State<AuthenticationScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _registrationFormKey = GlobalKey<FormState>();
+  final _companyNameController = TextEditingController();
+  final _managerNameController = TextEditingController();
+  final _registrationEmailController = TextEditingController();
+  final _registrationPasswordController = TextEditingController();
+  final _registrationConfirmController = TextEditingController();
+  final _memberFormKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _memberNameController = TextEditingController();
+  final _memberEmailController = TextEditingController();
+  final _memberPasswordController = TextEditingController();
   final _regionController = TextEditingController(text: 'BR-SP');
   final _distanceController = TextEditingController();
   final _daysController = TextEditingController();
@@ -77,6 +87,11 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
   String? _error;
   bool _busy = false;
   bool _showPassword = false;
+  bool _registeringCompany = false;
+  String? _registrationSuccess;
+  bool _memberFormOpen = false;
+  bool _showMemberPassword = false;
+  String _newMemberRole = 'COLABORADOR';
   _Destination _destination = _Destination.home;
   _RecordFilter _recordFilter = _RecordFilter.all;
   _ActionFilter _actionFilter = _ActionFilter.open;
@@ -103,6 +118,14 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
     _expirationTimer?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
+    _companyNameController.dispose();
+    _managerNameController.dispose();
+    _registrationEmailController.dispose();
+    _registrationPasswordController.dispose();
+    _registrationConfirmController.dispose();
+    _memberNameController.dispose();
+    _memberEmailController.dispose();
+    _memberPasswordController.dispose();
     _regionController.dispose();
     _distanceController.dispose();
     _daysController.dispose();
@@ -167,12 +190,54 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
     }
   }
 
+  Future<void> _registerCompany() async {
+    if (_busy || !_registrationFormKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/api/organizations'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'organizationName': _companyNameController.text.trim(),
+          'managerName': _managerNameController.text.trim(),
+          'email': _registrationEmailController.text.trim(),
+          'password': _registrationPasswordController.text,
+        }),
+      );
+      if (!mounted) return;
+      if (response.statusCode != 201) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        throw Exception(
+          body['message'] ?? 'Não foi possível cadastrar a empresa.',
+        );
+      }
+      setState(() {
+        _emailController.text = _registrationEmailController.text.trim();
+        _passwordController.clear();
+        _registrationPasswordController.clear();
+        _registrationConfirmController.clear();
+        _registeringCompany = false;
+        _registrationSuccess =
+            'Empresa cadastrada. Entre com seu e-mail e senha de gestor.';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFrom(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Uri get _membersEndpoint => Uri.parse(
+    '$_baseUrl/api/organizations/${_profile!['organizationId']}/members',
+  );
+
   Future<void> _loadMembers() async {
     final token = _accessToken;
     final response = await http.get(
-      Uri.parse(
-        '$_baseUrl/api/organizations/${_profile!['organizationId']}/members',
-      ),
+      _membersEndpoint,
       headers: {'Authorization': 'Bearer $token'},
     );
     if (!mounted || token != _accessToken) return;
@@ -187,6 +252,64 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
     if (mounted) {
       setState(() => _members = data.cast<Map<String, dynamic>>());
     }
+  }
+
+  Future<void> _registerMember() async {
+    final token = _accessToken;
+    if (token == null || _busy || !_memberFormKey.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final response = await http.post(
+        _membersEndpoint,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'name': _memberNameController.text.trim(),
+          'email': _memberEmailController.text.trim(),
+          'password': _memberPasswordController.text,
+          'role': _newMemberRole,
+        }),
+      );
+      if (!mounted || token != _accessToken) return;
+      if (response.statusCode == 401) {
+        _clearSession('A sessão expirou. Entre novamente.');
+        return;
+      }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 201) {
+        throw Exception(
+          body['message'] ?? 'Não foi possível cadastrar o membro.',
+        );
+      }
+      setState(() {
+        _members = [..._members, body];
+        _discardMemberRegistration();
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Membro cadastrado.')));
+    } catch (error) {
+      if (mounted && token == _accessToken) {
+        setState(() => _error = _messageFrom(error));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _discardMemberRegistration() {
+    _memberFormOpen = false;
+    _showMemberPassword = false;
+    _newMemberRole = 'COLABORADOR';
+    _memberNameController.clear();
+    _memberEmailController.clear();
+    _memberPasswordController.clear();
   }
 
   Future<void> _loadActivities() async {
@@ -499,6 +622,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       _expiresAt = null;
       _profile = null;
       _members = [];
+      _discardMemberRegistration();
       _activities = [];
       _actions = [];
       _pendingIdempotencyKey = null;

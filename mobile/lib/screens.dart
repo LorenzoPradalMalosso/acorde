@@ -169,8 +169,18 @@ extension _Screens on _AuthenticationScreenState {
 
   Widget _buildScreen() {
     final profile = _profile;
-    if (profile == null) return _loginScreen();
-    if (profile['role'] == 'GESTOR') return _managerScreen(profile);
+    if (profile == null) {
+      return _registeringCompany
+          ? _companyRegistrationScreen()
+          : _loginScreen();
+    }
+    if (profile['role'] == 'GESTOR') {
+      return _memberFormOpen
+          ? _detailScreen('Cadastrar membro', [
+              _memberRegistrationForm(profile),
+            ])
+          : _managerScreen(profile);
+    }
     if (_commuteOpen) {
       return _detailScreen(
         _editingActivityId == null
@@ -387,10 +397,27 @@ extension _Screens on _AuthenticationScreenState {
                           const SizedBox(height: 12),
                           _errorMessage(),
                         ],
+                        if (_registrationSuccess != null) ...[
+                          const SizedBox(height: 12),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(_registrationSuccess!),
+                          ),
+                        ],
                         const SizedBox(height: 18),
                         FilledButton(
                           onPressed: _busy ? null : _login,
                           child: Text(_busy ? 'Entrando…' : 'Entrar'),
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _changeView(() {
+                                  _registeringCompany = true;
+                                  _registrationSuccess = null;
+                                  _error = null;
+                                }),
+                          child: const Text('Cadastrar empresa'),
                         ),
                       ],
                     ),
@@ -402,6 +429,114 @@ extension _Screens on _AuthenticationScreenState {
           ),
         ),
       ],
+    ),
+  );
+
+  Widget _companyRegistrationScreen() => Scaffold(
+    appBar: AppBar(
+      title: const Text('Cadastrar empresa'),
+      leading: BackButton(
+        onPressed: _busy
+            ? null
+            : () => _changeView(() {
+                _registeringCompany = false;
+                _error = null;
+              }),
+      ),
+    ),
+    body: SafeArea(
+      child: _ScreenList(
+        children: [
+          _Surface(
+            child: Form(
+              key: _registrationFormKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Crie a empresa e sua conta de gestor.'),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _companyNameController,
+                    enabled: !_busy,
+                    maxLength: 160,
+                    decoration: const InputDecoration(
+                      labelText: 'Nome da empresa',
+                    ),
+                    validator: (value) => value!.trim().isEmpty
+                        ? 'Informe o nome da empresa.'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: _managerNameController,
+                    enabled: !_busy,
+                    maxLength: 160,
+                    decoration: const InputDecoration(
+                      labelText: 'Nome do gestor',
+                    ),
+                    validator: (value) => value!.trim().isEmpty
+                        ? 'Informe o nome do gestor.'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: _registrationEmailController,
+                    enabled: !_busy,
+                    maxLength: 255,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'E-mail do gestor',
+                    ),
+                    validator: (value) =>
+                        RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(value!.trim())
+                        ? null
+                        : 'Informe um e-mail válido.',
+                  ),
+                  TextFormField(
+                    controller: _registrationPasswordController,
+                    enabled: !_busy,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Senha',
+                      helperText:
+                          'Use pelo menos 12 caracteres e até 72 bytes.',
+                      helperMaxLines: 2,
+                    ),
+                    validator: (value) {
+                      final password = value ?? '';
+                      if (password.trim().isEmpty ||
+                          password.length < 12 ||
+                          utf8.encode(password).length > 72) {
+                        return 'Confira o tamanho da senha.';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    controller: _registrationConfirmController,
+                    enabled: !_busy,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Confirmar senha',
+                    ),
+                    validator: (value) =>
+                        value != _registrationPasswordController.text
+                        ? 'As senhas não coincidem.'
+                        : null,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    _errorMessage(),
+                  ],
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _busy ? null : _registerCompany,
+                    child: Text(_busy ? 'Cadastrando…' : 'Cadastrar empresa'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -588,6 +723,7 @@ extension _Screens on _AuthenticationScreenState {
       );
 
   void _closeDetail() => _changeView(() {
+    if (_memberFormOpen) _discardMemberRegistration();
     _commuteOpen = false;
     _discardCommuteEdit();
     _selectedActionId = null;
@@ -1021,14 +1157,120 @@ extension _Screens on _AuthenticationScreenState {
           const SizedBox(height: 16),
           _heading('Membros da organização', _theme.textTheme.titleMedium),
           const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _changeView(() {
+                    _memberFormOpen = true;
+                    _error = null;
+                  }),
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: const Text('Cadastrar membro'),
+          ),
           for (final member in _members)
             ListTile(
               title: Text(member['name'] as String),
-              subtitle: Text('${member['email']} · ${member['role']}'),
+              subtitle: Text(
+                '${member['email']} · ${member['role'] == 'GESTOR' ? 'Gestor' : 'Colaborador'}',
+              ),
             ),
           OutlinedButton(
             onPressed: _busy ? null : () => _refresh(_loadMembers),
             child: const Text('Atualizar membros'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _memberRegistrationForm(Map<String, dynamic> profile) => _Surface(
+    child: Form(
+      key: _memberFormKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Organização: ${profile['organizationName']}'),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _memberNameController,
+            enabled: !_busy,
+            maxLength: 160,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'Nome'),
+            validator: (value) =>
+                value!.trim().isEmpty ? 'Informe o nome.' : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _memberEmailController,
+            enabled: !_busy,
+            maxLength: 255,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'E-mail'),
+            validator: (value) =>
+                RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(value!.trim())
+                ? null
+                : 'Informe um e-mail válido.',
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _newMemberRole,
+            decoration: const InputDecoration(
+              labelText: 'Perfil',
+              helperText: 'Gestores podem administrar a equipe.',
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: 'COLABORADOR',
+                child: Text('Colaborador'),
+              ),
+              DropdownMenuItem(value: 'GESTOR', child: Text('Gestor')),
+            ],
+            onChanged: _busy
+                ? null
+                : (value) => _changeView(() => _newMemberRole = value!),
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _memberPasswordController,
+            enabled: !_busy,
+            obscureText: !_showMemberPassword,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: 'Senha inicial',
+              helperText: 'Compartilhe a senha por um canal privado.',
+              helperMaxLines: 2,
+              suffixIcon: IconButton(
+                tooltip: _showMemberPassword
+                    ? 'Ocultar senha inicial'
+                    : 'Mostrar senha inicial',
+                onPressed: _busy
+                    ? null
+                    : () => _changeView(
+                        () => _showMemberPassword = !_showMemberPassword,
+                      ),
+                icon: Icon(
+                  _showMemberPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
+            ),
+            validator: (value) {
+              final password = value ?? '';
+              if (password.trim().isEmpty || password.length < 12) {
+                return 'Use pelo menos 12 caracteres.';
+              }
+              if (utf8.encode(password).length > 72) return 'Use até 72 bytes.';
+              return null;
+            },
+          ),
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: _busy ? null : _registerMember,
+            child: Text(_busy ? 'Cadastrando…' : 'Cadastrar membro'),
           ),
         ],
       ),

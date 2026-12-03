@@ -5,7 +5,7 @@ export type ActivityInputs = { region: string | null; mode: string | null; fuel:
 export type Activity = { id: string; category: string; periodStart: string; periodEnd: string; quantity: number; unit: string; state: string; justification: string | null; revision: number | null; emissionsKgCo2e: number | null; current: boolean; canReprocess: boolean; inputs?: ActivityInputs | null }
 export type Goal = { id: string; category: string; basePeriodStart: string; basePeriodEnd: string; baseValueKgCo2e: number; targetPercent: number; dueDate: string; state: string }
 export type Action = { id: string; goalId: string; responsibleMemberId: string; title: string; description: string | null; dueDate: string; state: string }
-export type Member = { id: string; name: string; email: string; role: string }
+export type Member = { id: string; name: string; email: string; role: Profile['role'] }
 export type ApiError = { message?: string; memberships?: Membership[] }
 export type Request = (path: string, options?: RequestInit) => Promise<Response>
 

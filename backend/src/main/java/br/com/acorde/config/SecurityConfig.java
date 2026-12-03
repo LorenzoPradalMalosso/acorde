@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -114,6 +115,7 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/organizations").permitAll()
                         .requestMatchers("/api/health", "/actuator/health", "/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/**", "/api/organizations/**", "/api/carbon/**", "/api/factors/**", "/api/dashboard/**", "/api/goals/**", "/api/actions/**").authenticated()
                         .anyRequest().denyAll())

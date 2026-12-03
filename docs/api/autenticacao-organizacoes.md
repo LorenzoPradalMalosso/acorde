@@ -17,9 +17,11 @@
 |---|---:|---:|---:|
 | `GET /api/health` | Permitido | Permitido | Permitido |
 | `POST /api/auth/login` | Permitido | Permitido | Permitido |
+| `POST /api/organizations` | Permitido | Permitido | Permitido |
 | `GET /api/auth/me` | 401 | Próprio perfil e vínculo | Próprio perfil e vínculo |
 | `POST /api/auth/logout` | 401 | Revoga a própria sessão | Revoga a própria sessão |
 | `GET /api/organizations/{organizationId}/members` | 401 | Lista membros da organização da sessão | 403 |
+| `POST /api/organizations/{organizationId}/members` | 401 | Cadastra colaborador ou gestor na organização da sessão | 403 |
 | `PATCH /api/organizations/{organizationId}/members/{memberId}/role` | 401 | Altera papel de outro membro ativo da própria organização | 403 |
 
 O identificador de organização no caminho é conferido contra o vínculo gravado e validado no login; ele nunca define o escopo sozinho. A consulta de membros filtra pela organização autenticada e o membro alvo do PATCH é carregado por `(memberId, organizationId)`. Acesso a outra organização retorna 404 para não revelar se o recurso existe. Um gestor não pode alterar o próprio papel nem rebaixar o último gestor ativo. Mudanças de papel invalidam as sessões anteriores do membro.
@@ -43,6 +45,21 @@ Esta matriz registra o comportamento atual dos endpoints. D-012 continua aguarda
 Transições de metas/ações seguem provisoriamente D-012. A manutenção de fatores reais segue pendente em P-003; não existe endpoint de edição do catálogo.
 
 ## Endpoints
+
+### `POST /api/organizations`
+
+Cadastro público de uma empresa e da conta de seu primeiro gestor.
+
+```json
+{
+  "organizationName": "Empresa de teste",
+  "managerName": "Gestor de teste",
+  "email": "gestor-novo@example.test",
+  "password": "<senha de teste>"
+}
+```
+
+Responde `201` sem corpo após criar a organização, a conta e o vínculo de gestor na mesma transação. O e-mail é normalizado e precisa estar disponível. E-mail existente retorna `409 email_unavailable`. A senha precisa ter entre 12 e 72 caracteres e até 72 bytes em UTF-8. Depois do cadastro, o gestor entra pelo endpoint de login.
 
 ### `POST /api/auth/login`
 
@@ -88,6 +105,21 @@ Requer bearer token. Responde `204 No Content` e revoga o `jti` persistido. Reap
 ### `GET /api/organizations/{organizationId}/members`
 
 Requer papel `GESTOR` e organização igual à sessão. Responde lista de `id`, `name`, `email`, `role` e `joinedAt`. Não retorna hashes de senha nem membros inativos.
+
+### `POST /api/organizations/{organizationId}/members`
+
+```json
+{
+  "name": "Novo membro de teste",
+  "email": "membro@example.test",
+  "password": "<senha inicial de teste>",
+  "role": "COLABORADOR"
+}
+```
+
+O papel é obrigatório e aceita `COLABORADOR` ou `GESTOR`. A senha inicial precisa ter pelo menos 12 caracteres e até 72 bytes em UTF-8. O gestor define a senha no cadastro e a entrega ao novo membro por um canal privado.
+
+A resposta `201` usa o mesmo objeto da listagem (`id`, `name`, `email`, `role`, `joinedAt`). A conta e o vínculo ativo são criados na mesma transação. O novo membro pode usar o login existente imediatamente. Um e-mail já cadastrado retorna `409 email_unavailable`, inclusive quando a diferença é de maiúsculas ou minúsculas. Uma senha que excede o limite de bytes retorna `400 invalid_password` se passar pela validação do limite de caracteres.
 
 ### `PATCH /api/organizations/{organizationId}/members/{memberId}/role`
 

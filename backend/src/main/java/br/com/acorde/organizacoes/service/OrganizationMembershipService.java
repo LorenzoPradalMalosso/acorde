@@ -2,16 +2,22 @@ package br.com.acorde.organizacoes.service;
 
 import br.com.acorde.auth.repository.AuthenticationSessionRepository;
 import br.com.acorde.organizacoes.dto.ChangeMemberRoleRequest;
+import br.com.acorde.organizacoes.dto.CreateMemberRequest;
 import br.com.acorde.organizacoes.dto.MemberResponse;
+import br.com.acorde.organizacoes.dto.RegisterOrganizationRequest;
 import br.com.acorde.organizacoes.model.MemberRole;
+import br.com.acorde.organizacoes.model.Organization;
 import br.com.acorde.organizacoes.model.OrganizationMember;
 import br.com.acorde.organizacoes.repository.OrganizationMemberRepository;
 import br.com.acorde.organizacoes.repository.OrganizationRepository;
+import br.com.acorde.organizacoes.repository.UserAccountRepository;
 import br.com.acorde.platform.errors.ApiException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,14 +26,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrganizationMembershipService {
     private final OrganizationMemberRepository members;
     private final OrganizationRepository organizations;
+    private final UserAccountRepository users;
     private final AuthenticationSessionRepository sessions;
+    private final PasswordEncoder passwordEncoder;
 
     public OrganizationMembershipService(OrganizationMemberRepository members,
                                          OrganizationRepository organizations,
-                                         AuthenticationSessionRepository sessions) {
+                                         UserAccountRepository users,
+                                         AuthenticationSessionRepository sessions,
+                                         PasswordEncoder passwordEncoder) {
         this.members = members;
         this.organizations = organizations;
+        this.users = users;
         this.sessions = sessions;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
@@ -35,6 +47,46 @@ public class OrganizationMembershipService {
         requireOwnOrganization(organizationId, actor);
         return members.findAllByOrganization_IdAndActiveTrueOrderByJoinedAtAsc(organizationId)
                 .stream().map(this::toResponse).toList();
+    }
+
+    @Transactional
+    public void registerOrganization(RegisterOrganizationRequest request) {
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_password", "A senha deve ter até 72 bytes em UTF-8");
+        }
+        UUID userId = UUID.randomUUID();
+        String hash = passwordEncoder.encode(request.password());
+        if (users.insertIfEmailAvailable(userId, request.managerName(), request.email(), hash) == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "email_unavailable", "Este e-mail não está disponível para cadastro");
+        }
+        Organization organization = organizations.save(new Organization(UUID.randomUUID(), request.organizationName()));
+        members.save(new OrganizationMember(UUID.randomUUID(), organization, users.getReferenceById(userId),
+                MemberRole.GESTOR, true));
+    }
+
+    @Transactional
+    public MemberResponse createMember(UUID organizationId, CreateMemberRequest request, Jwt actor) {
+        requireOwnOrganization(organizationId, actor);
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_password",
+                    "A senha inicial deve ter até 72 bytes em UTF-8");
+        }
+        String passwordHash = passwordEncoder.encode(request.password());
+        Organization organization = organizations.findByIdForUpdate(organizationId)
+                .orElseThrow(OrganizationMembershipService::notFound);
+        if (sessions.countActiveSession(UUID.fromString(actor.getId()), organizationId,
+                UUID.fromString(actor.getClaimAsString("member_id")), UUID.fromString(actor.getSubject()),
+                MemberRole.GESTOR, Instant.now()) != 1) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Autenticação necessária ou inválida");
+        }
+
+        UUID userId = UUID.randomUUID();
+        if (users.insertIfEmailAvailable(userId, request.name(), request.email(), passwordHash) == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "email_unavailable", "Este e-mail não está disponível para cadastro");
+        }
+        OrganizationMember member = members.save(new OrganizationMember(UUID.randomUUID(), organization,
+                users.getReferenceById(userId), request.role(), true));
+        return toResponse(member);
     }
 
     @Transactional

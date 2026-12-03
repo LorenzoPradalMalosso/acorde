@@ -219,6 +219,8 @@ textarea { resize: vertical; }
 .section-tabs button { min-width: 7.3rem; border: 0; border-bottom: 3px solid transparent; background: transparent; }
 .section-tabs button[aria-pressed='true'] { border-bottom-color: var(--link); color: var(--link); }
 .table-wrap { overflow: auto; }
+.member-notice, .member-table { margin-top: .85rem; }
+.member-table td { overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .86rem; }
 th, td { padding: .8rem .9rem; border-bottom: 1px solid var(--acorde-border); }
 th { background: var(--acorde-accent-soft); color: var(--title); font-size: .79rem; }

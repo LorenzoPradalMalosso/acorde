@@ -14,8 +14,12 @@ import br.com.acorde.organizacoes.repository.UserAccountRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +42,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = "acorde.factors.operator-member-ids=10000000-0000-0000-0000-000000000001")
 @AutoConfigureMockMvc
@@ -158,6 +167,134 @@ class AuthenticationApiIntegrationTest {
         mvc.perform(get(membersPath(organizationAId)).header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.email == 'gestor-b@example.test')]").doesNotExist());
+    }
+
+    @Test
+    void managerRegistersBothRolesAndNewMembersCanSignIn() throws Exception {
+        String token = login("gestora-a@example.test", PASSWORD, organizationAId);
+        for (MemberRole role : MemberRole.values()) {
+            String email = "novo-" + role.name().toLowerCase(Locale.ROOT) + "@example.test";
+            String name = "Membro de teste " + role.name();
+            String body = objectMapper.writeValueAsString(Map.of("name", "  " + name + "  ", "email",
+                    "  " + email.toUpperCase(Locale.ROOT) + "  ", "password", PASSWORD, "role", role.name()));
+            String created = mvc.perform(post(membersPath(organizationAId)).header("Authorization", bearer(token))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.name").value(name))
+                    .andExpect(jsonPath("$.email").value(email))
+                    .andExpect(jsonPath("$.role").value(role.name()))
+                    .andExpect(jsonPath("$.password").doesNotExist())
+                    .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                    .andReturn().getResponse().getContentAsString();
+            String memberId = objectMapper.readTree(created).get("id").asText();
+            assertTrue(passwordEncoder.matches(PASSWORD, users.findByEmailIgnoreCase(email).orElseThrow().getPasswordHash()));
+            String newToken = login(email, PASSWORD, null);
+            mvc.perform(get("/api/auth/me").header("Authorization", bearer(newToken)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.memberId").value(memberId))
+                    .andExpect(jsonPath("$.organizationId").value(organizationAId.toString()))
+                    .andExpect(jsonPath("$.role").value(role.name()));
+            mvc.perform(get(membersPath(organizationAId)).header("Authorization", bearer(newToken)))
+                    .andExpect(status().is(role == MemberRole.GESTOR ? 200 : 403));
+            mvc.perform(get(membersPath(organizationAId)).header("Authorization", bearer(token)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.id == '" + memberId + "')].email").value(hasItem(email)));
+        }
+    }
+
+    @Test
+    void publicRegistrationCreatesAnIndependentOrganizationAndManager() throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("organizationName", "  Empresa de teste  ",
+                "managerName", "  Gestor independente  ", "email", "  NOVO@example.test  ", "password", PASSWORD));
+        mvc.perform(post("/api/organizations").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        assertEquals(3, organizations.count());
+        assertEquals(5, users.count());
+        assertEquals(5, members.count());
+        String token = login("novo@example.test", PASSWORD, null);
+        String profile = mvc.perform(get("/api/auth/me").header("Authorization", bearer(token)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Gestor independente"))
+                .andExpect(jsonPath("$.organizationName").value("Empresa de teste"))
+                .andExpect(jsonPath("$.role").value("GESTOR"))
+                .andReturn().getResponse().getContentAsString();
+        String organization = objectMapper.readTree(profile).get("organizationId").asText();
+        mvc.perform(get("/api/organizations/" + organization + "/members").header("Authorization", bearer(token)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(membersPath(organizationAId)).header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void publicRegistrationRejectsDuplicatesAndInvalidDataWithoutCreatingOrganizations() throws Exception {
+        String duplicate = objectMapper.writeValueAsString(Map.of("organizationName", "Empresa duplicada",
+                "managerName", "Gestor", "email", "GESTORA-A@example.test", "password", PASSWORD));
+        mvc.perform(post("/api/organizations").contentType(MediaType.APPLICATION_JSON).content(duplicate))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("email_unavailable"));
+        String invalid = objectMapper.writeValueAsString(Map.of("organizationName", " ", "managerName", "Gestor",
+                "email", "novo@example.test", "password", PASSWORD));
+        mvc.perform(post("/api/organizations").contentType(MediaType.APPLICATION_JSON).content(invalid))
+                .andExpect(status().isBadRequest());
+        assertEquals(2, organizations.count());
+        assertEquals(4, users.count());
+        assertEquals(4, members.count());
+    }
+
+    @Test
+    void registrationRejectsAnonymousCollaboratorOtherOrganizationAndInvalidData() throws Exception {
+        String collaborator = login("colaborador-a@example.test", PASSWORD, organizationAId);
+        String manager = login("gestora-a@example.test", PASSWORD, organizationAId);
+        String path = membersPath(organizationAId);
+        String email = "novo@example.test";
+        String body = memberJson(email, PASSWORD, "GESTOR");
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).header("Authorization", bearer(collaborator))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(membersPath(organizationBId)).header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(path).header("Authorization", bearer(manager)).contentType(MediaType.APPLICATION_JSON)
+                        .content(memberJson(email, PASSWORD, "ADMIN")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(path).header("Authorization", bearer(manager)).contentType(MediaType.APPLICATION_JSON)
+                        .content(memberJson(email, "curta", "GESTOR")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(path).header("Authorization", bearer(manager)).contentType(MediaType.APPLICATION_JSON)
+                        .content(memberJson(email, "é".repeat(37), "GESTOR")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid_password"));
+        mvc.perform(post(path).header("Authorization", bearer(manager)).contentType(MediaType.APPLICATION_JSON)
+                        .content(memberJson("GESTOR-B@example.test", "outra-senha-de-teste", "GESTOR")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("email_unavailable"));
+        assertEquals(4, users.count());
+        assertEquals(4, members.count());
+        assertTrue(passwordEncoder.matches(PASSWORD, users.findById(userManagerBId).orElseThrow().getPasswordHash()));
+    }
+
+    @Test
+    void concurrentRegistrationWithTheSameEmailCreatesASingleAccountAndMembership() throws Exception {
+        String managerA = login("gestora-a@example.test", PASSWORD, organizationAId);
+        String managerB = login("gestor-b@example.test", PASSWORD, organizationBId);
+        String bodyA = memberJson("Novo@example.test", PASSWORD, "COLABORADOR");
+        String bodyB = memberJson("novo@example.test", PASSWORD, "GESTOR");
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await();
+                return mvc.perform(post(membersPath(organizationAId)).header("Authorization", bearer(managerA))
+                        .contentType(MediaType.APPLICATION_JSON).content(bodyA)).andReturn().getResponse().getStatus();
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                return mvc.perform(post(membersPath(organizationBId)).header("Authorization", bearer(managerB))
+                        .contentType(MediaType.APPLICATION_JSON).content(bodyB)).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(java.util.List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)),
+                    containsInAnyOrder(201, 409));
+        }
+        assertEquals(5, users.count());
+        assertEquals(5, members.count());
     }
 
     @Test
@@ -898,7 +1035,13 @@ class AuthenticationApiIntegrationTest {
     }
 
     private String loginJson(String email, String password, UUID organizationId) throws Exception {
-        return objectMapper.writeValueAsString(Map.of("email", email, "password", password, "organizationId", organizationId));
+        return objectMapper.writeValueAsString(organizationId == null ? Map.of("email", email, "password", password)
+                : Map.of("email", email, "password", password, "organizationId", organizationId));
+    }
+
+    private String memberJson(String email, String password, String role) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("name", "Novo membro de teste", "email", email,
+                "password", password, "role", role));
     }
 
     private String membersPath(UUID organizationId) {
