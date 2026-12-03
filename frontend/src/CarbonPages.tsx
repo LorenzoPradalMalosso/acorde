@@ -195,7 +195,11 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
       {!registerCommute && source === 'DESLOCAMENTO' && 'Cada colaborador registra o próprio deslocamento pela Web ou pelo app Acorde. '}
       Uma estimativa depende de fator compatível com fonte, unidade, região e período.
     </Info>
-    {selected && <CalculationDialog request={request} activity={selected} onClose={() => setSelected(null)} onReprocessed={(updated) => {
+    {selected && <CalculationDialog request={request} activity={selected} onClose={() => setSelected(null)} onDeleted={() => {
+      setSelected(null)
+      reload()
+      onReprocessed?.()
+    }} onReprocessed={(updated) => {
       setSelected(updated)
       reload()
       onReprocessed?.()
@@ -232,8 +236,8 @@ type Calculation = {
   commutingDays?: number
 }
 
-function CalculationDialog({ request, activity, onClose, onReprocessed }: {
-  request: Request; activity: Activity; onClose: () => void; onReprocessed: (activity: Activity) => void
+function CalculationDialog({ request, activity, onClose, onDeleted, onReprocessed }: {
+  request: Request; activity: Activity; onClose: () => void; onDeleted: () => void; onReprocessed: (activity: Activity) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [revisions, setRevisions] = useState<Calculation[] | null>(null)
@@ -279,6 +283,21 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
     }
   }
 
+  async function deleteActivity() {
+    if (!window.confirm('Excluir este registro de emissão? Ele deixará de aparecer no histórico e nos totais.')) return
+    setReprocessing(true)
+    setReprocessError(null)
+    try {
+      const response = await request(`/carbon/activities/${activity.id}`, { method: 'DELETE' })
+      if (!response.ok) await readJson(response)
+      onDeleted()
+    } catch (reason) {
+      setReprocessError(errorMessage(reason))
+    } finally {
+      setReprocessing(false)
+    }
+  }
+
   return <dialog ref={dialog} className="panel detail-dialog" aria-labelledby="calculation-title" onClose={onClose} onCancel={(event) => {
     if (reprocessing) event.preventDefault()
   }}>
@@ -290,7 +309,8 @@ function CalculationDialog({ request, activity, onClose, onReprocessed }: {
       {activity.inputs && <button className="secondary-button" disabled={reprocessing} onClick={() => {
         setReprocessError(null)
         setEditing(true)
-      }}>Corrigir dados</button>}
+      }}>Editar dados</button>}
+      <button type="button" className="secondary-button" disabled={reprocessing} onClick={() => void deleteActivity()}>Excluir registro</button>
       {activity.state === 'PENDENTE' && <button className="primary-button" disabled={reprocessing} onClick={() => void updateActivity()}>
         {reprocessing ? 'Recalculando…' : 'Recalcular estimativa'}
       </button>}

@@ -26,7 +26,7 @@ public class SyntheticCalculationBackfill implements ApplicationRunner {
         do {
             ids = jdbc.queryForList("""
                     SELECT a.id FROM atividades_emissoras a
-                    WHERE (CAST(? AS UUID) IS NULL OR a.id > ?) AND a.estado IN ('PENDENTE', 'VALIDA')
+                    WHERE (CAST(? AS UUID) IS NULL OR a.id > ?) AND a.excluido_em IS NULL AND a.estado IN ('PENDENTE', 'VALIDA')
                       AND NOT EXISTS (
                         SELECT 1 FROM registros_emissao r JOIN fatores_emissao f ON f.id = r.fator_id
                         WHERE r.atividade_id = a.id AND r.vigente = TRUE AND f.sintetico = TRUE

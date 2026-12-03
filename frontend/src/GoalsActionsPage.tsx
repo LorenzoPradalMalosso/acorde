@@ -19,7 +19,7 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
   onSuccess: (message: string) => void
 }) {
   const [view, setView] = useState<View>('goals')
-  const [form, setForm] = useState<{ type: View; goal?: string } | null>(null)
+  const [form, setForm] = useState<{ type: View; goal?: string; editGoal?: Goal; editAction?: Action } | null>(null)
   const [updating, setUpdating] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
   const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(() => new Set())
@@ -41,12 +41,30 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
     }
   }
 
+  async function remove(type: View, id: string) {
+    const prompt = type === 'goals' ? 'Excluir esta meta e suas ações vinculadas?' : 'Excluir esta ação?'
+    if (!window.confirm(prompt)) return
+    setUpdating(true)
+    setUpdateError(null)
+    try {
+      const response = await request(`/${type}/${id}`, { method: 'DELETE' })
+      if (!response.ok) await readJson(response)
+      onSuccess(type === 'goals' ? 'Meta excluída.' : 'Ação excluída.')
+    } catch (reason) {
+      setUpdateError(errorMessage(reason))
+    } finally {
+      setUpdating(false)
+    }
+  }
+
   function actionRow(action: Action, showGoal: boolean) {
     const goal = goals.find((item) => item.id === action.goalId)
     const member = members.find((item) => item.id === action.responsibleMemberId)
-    const subtitle = [showGoal && goal && sourceName(goal.category), member?.name].filter(Boolean).join(' · ')
+    const subtitle = [showGoal && goal && sourceName(goal.category), member?.name ?? 'Responsável removido'].filter(Boolean).join(' · ')
     return <ActionRow action={action} key={action.id} subtitle={subtitle}>
       <StateSelect label={`Estado de ${action.title}`} options={actionStates} value={action.state} disabled={updating || loading} update={(value) => void updateState('actions', action.id, value)}/>
+      <button className="secondary-button" disabled={updating} onClick={() => setForm({ type: 'actions', editAction: action })}>Editar</button>
+      <button className="secondary-button" disabled={updating} onClick={() => void remove('actions', action.id)}>Excluir</button>
     </ActionRow>
   }
 
@@ -98,6 +116,8 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
               <div className="goal-details-heading">
                 <p>Base: {formatNumber(goal.baseValueKgCo2e)} kg CO₂e · {formatDate(goal.basePeriodStart)} a {formatDate(goal.basePeriodEnd)}</p>
                 <StateSelect label={`Estado da meta de ${name}, prazo ${dueDate}`} options={goalStates} value={goal.state} disabled={updating || loading} update={(value) => void updateState('goals', goal.id, value)}/>
+                <button className="secondary-button" disabled={updating} onClick={() => setForm({ type: 'goals', editGoal: goal })}>Editar meta</button>
+                <button className="secondary-button" disabled={updating} onClick={() => void remove('goals', goal.id)}>Excluir meta</button>
               </div>
               <div className="goal-progress">
                 <div><strong>Progresso ambiental</strong><span>Indisponível</span></div>
@@ -121,7 +141,7 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
       </div>}
     </>}
     <Info>A conclusão das ações indica andamento operacional. A redução de emissões depende dos cálculos e da comparação entre períodos.</Info>
-    {form && <PlanDialog type={form.type} selectedGoal={form.goal} goals={goals} members={members} request={request} onClose={() => setForm(null)} onSuccess={(message) => {
+    {form && <PlanDialog type={form.type} selectedGoal={form.goal} editGoal={form.editGoal} editAction={form.editAction} goals={goals} members={members} request={request} onClose={() => setForm(null)} onSuccess={(message) => {
       setView(form.type)
       setForm(null)
       onSuccess(message)
@@ -223,9 +243,11 @@ function StateSelect({ label, value, options, disabled, update }: { label: strin
   </select>
 }
 
-function PlanDialog({ type, selectedGoal, goals, members, request, onClose, onSuccess }: {
+function PlanDialog({ type, selectedGoal, editGoal, editAction, goals, members, request, onClose, onSuccess }: {
   type: View
   selectedGoal?: string
+  editGoal?: Goal
+  editAction?: Action
   goals: Goal[]
   members: Member[]
   request: Request
@@ -233,11 +255,12 @@ function PlanDialog({ type, selectedGoal, goals, members, request, onClose, onSu
   onSuccess: (message: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
+  const [start, setStart] = useState(editGoal?.basePeriodStart ?? '')
+  const [end, setEnd] = useState(editGoal?.basePeriodEnd ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const isGoal = type === 'goals'
+  const editedId = isGoal ? editGoal?.id : editAction?.id
 
   useEffect(() => { dialog.current?.showModal() }, [])
 
@@ -262,8 +285,8 @@ function PlanDialog({ type, selectedGoal, goals, members, request, onClose, onSu
     }
 
     try {
-      await readJson(await request('/' + type, jsonBody('POST', body)))
-      onSuccess(isGoal ? 'Meta criada.' : 'Ação criada e atribuída.')
+      await readJson(await request('/' + type + (editedId ? `/${editedId}` : ''), jsonBody(editedId ? 'PUT' : 'POST', body)))
+      onSuccess(editedId ? (isGoal ? 'Meta atualizada.' : 'Ação atualizada.') : (isGoal ? 'Meta criada.' : 'Ação criada e atribuída.'))
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {
@@ -273,42 +296,42 @@ function PlanDialog({ type, selectedGoal, goals, members, request, onClose, onSu
 
   return <dialog className="panel detail-dialog" ref={dialog} aria-labelledby="plan-title" onClose={onClose} onCancel={(event) => { if (busy) event.preventDefault() }}>
     <form method="dialog" className="dialog-heading">
-      <h2 id="plan-title">{isGoal ? 'Nova meta de redução' : 'Nova ação'}</h2><button className="secondary-button" disabled={busy}>Fechar</button>
+      <h2 id="plan-title">{editedId ? (isGoal ? 'Editar meta' : 'Editar ação') : (isGoal ? 'Nova meta de redução' : 'Nova ação')}</h2><button className="secondary-button" disabled={busy}>Fechar</button>
     </form>
     <form onSubmit={(event) => void submit(event)}>
       <fieldset className="form-grid" disabled={busy}>
         {isGoal ? <>
           <div className="field">
             <label htmlFor="goal-category">Fonte</label>
-            <select id="goal-category" name="category">{sources.map((source) => <option key={source.category} value={source.category}>{source.name}</option>)}</select>
+            <select id="goal-category" name="category" defaultValue={editGoal?.category}>{sources.map((source) => <option key={source.category} value={source.category}>{source.name}</option>)}</select>
           </div>
-          <label className="field">Valor-base (kg CO₂e)<input name="baseValue" type="number" min="0" step="any" required/></label>
+          <label className="field">Valor-base (kg CO₂e)<input name="baseValue" type="number" min="0" step="any" defaultValue={editGoal?.baseValueKgCo2e} required/></label>
           <label className="field">Início do período-base<input type="date" required value={start} onChange={(event) => setStart(event.target.value)} max={end || undefined}/></label>
           <label className="field">Fim do período-base<input type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || undefined}/></label>
-          <label className="field">Redução-alvo (%)<input name="target" type="number" min="0.01" max="100" step="any" required/></label>
-          <label className="field">Prazo<input name="dueDate" type="date" required/></label>
+          <label className="field">Redução-alvo (%)<input name="target" type="number" min="0.01" max="100" step="any" defaultValue={editGoal?.targetPercent} required/></label>
+          <label className="field">Prazo<input name="dueDate" type="date" defaultValue={editGoal?.dueDate} required/></label>
         </> : <>
           <div className="field">
             <label htmlFor="action-goal">Meta</label>
-            <select id="action-goal" name="goal" required defaultValue={selectedGoal ?? ''}>
+            <select id="action-goal" name="goal" required defaultValue={editAction?.goalId ?? selectedGoal ?? ''}>
               <option value="">Selecione uma meta</option>
               {goals.map((goal) => <option key={goal.id} value={goal.id}>{sourceName(goal.category)} · {formatNumber(goal.targetPercent)}% · {formatDate(goal.dueDate)}</option>)}
             </select>
           </div>
           <div className="field">
             <label htmlFor="action-member">Responsável</label>
-            <select id="action-member" name="member" required>
+            <select id="action-member" name="member" required defaultValue={editAction?.responsibleMemberId ?? ''}>
               <option value="">Selecione um membro</option>
               {members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
             </select>
           </div>
-          <label className="field">Título<input name="title" maxLength={160} required/></label>
-          <label className="field">Prazo<input name="dueDate" type="date" required/></label>
-          <label className="field wide-field">Descrição<textarea name="description" maxLength={4000} rows={3}/></label>
+          <label className="field">Título<input name="title" maxLength={160} defaultValue={editAction?.title} required/></label>
+          <label className="field">Prazo<input name="dueDate" type="date" defaultValue={editAction?.dueDate} required/></label>
+          <label className="field wide-field">Descrição<textarea name="description" maxLength={4000} rows={3} defaultValue={editAction?.description ?? ''}/></label>
         </>}
       </fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions"><button className="primary-button" disabled={busy}>{busy ? 'Salvando…' : isGoal ? 'Criar meta' : 'Criar ação'}</button></div>
+      <div className="form-actions"><button className="primary-button" disabled={busy}>{busy ? 'Salvando…' : editedId ? 'Salvar alterações' : isGoal ? 'Criar meta' : 'Criar ação'}</button></div>
     </form>
   </dialog>
 }

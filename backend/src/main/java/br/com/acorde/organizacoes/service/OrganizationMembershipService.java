@@ -5,6 +5,7 @@ import br.com.acorde.organizacoes.dto.ChangeMemberRoleRequest;
 import br.com.acorde.organizacoes.dto.CreateMemberRequest;
 import br.com.acorde.organizacoes.dto.MemberResponse;
 import br.com.acorde.organizacoes.dto.RegisterOrganizationRequest;
+import br.com.acorde.organizacoes.dto.UpdateMemberRequest;
 import br.com.acorde.organizacoes.model.MemberRole;
 import br.com.acorde.organizacoes.model.Organization;
 import br.com.acorde.organizacoes.model.OrganizationMember;
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -109,6 +111,43 @@ public class OrganizationMembershipService {
         target.changeRole(request.role());
         sessions.revokeAllForMember(target.getId(), Instant.now());
         return toResponse(target);
+    }
+
+    @Transactional
+    public MemberResponse updateMember(UUID organizationId, UUID memberId, UpdateMemberRequest request, Jwt actor) {
+        requireOwnOrganization(organizationId, actor);
+        organizations.findByIdForUpdate(organizationId).orElseThrow(OrganizationMembershipService::notFound);
+        OrganizationMember target = members.findByIdAndOrganization_IdAndActiveTrue(memberId, organizationId)
+                .orElseThrow(OrganizationMembershipService::notFound);
+        var user = target.getUser();
+        boolean contactChanged = !user.getName().equals(request.name()) || !user.getEmail().equals(request.email());
+        if (contactChanged && members.findAllByUser_IdAndActiveTrueOrderByJoinedAtAsc(user.getId()).size() > 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "shared_account", "O cadastro pertence a mais de uma organização e não pode ser editado aqui");
+        }
+        if (target.getRole() != request.role()) changeRole(organizationId, memberId, new ChangeMemberRoleRequest(request.role()), actor);
+        user.updateContact(request.name(), request.email());
+        try {
+            users.saveAndFlush(user);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ApiException(HttpStatus.CONFLICT, "email_unavailable", "Este e-mail não está disponível para cadastro");
+        }
+        return toResponse(target);
+    }
+
+    @Transactional
+    public void deleteMember(UUID organizationId, UUID memberId, Jwt actor) {
+        requireOwnOrganization(organizationId, actor);
+        if (UUID.fromString(actor.getClaimAsString("member_id")).equals(memberId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "self_removal_not_allowed", "Outro gestor deve remover o seu vínculo");
+        }
+        organizations.findByIdForUpdate(organizationId).orElseThrow(OrganizationMembershipService::notFound);
+        OrganizationMember target = members.findByIdAndOrganization_IdAndActiveTrue(memberId, organizationId)
+                .orElseThrow(OrganizationMembershipService::notFound);
+        if (target.getRole() == MemberRole.GESTOR && members.countByOrganization_IdAndRoleAndActiveTrue(organizationId, MemberRole.GESTOR) <= 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "last_manager_required", "A organização deve manter pelo menos um gestor ativo");
+        }
+        target.deactivate();
+        sessions.revokeAllForMember(memberId, Instant.now());
     }
 
     private void requireOwnOrganization(UUID requestedOrganizationId, Jwt actor) {

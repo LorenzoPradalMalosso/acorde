@@ -12,6 +12,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,6 +40,19 @@ public class GoalController {
     @PreAuthorize("hasRole('GESTOR')")
     public GoalResponse create(@Valid @RequestBody CreateGoalRequest request, @AuthenticationPrincipal Jwt jwt) {
         return goals.create(UUID.fromString(jwt.getClaimAsString("organization_id")), request);
+    }
+
+    @PutMapping("/{goalId}")
+    @PreAuthorize("hasRole('GESTOR')")
+    public GoalResponse update(@PathVariable UUID goalId, @Valid @RequestBody CreateGoalRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return goals.update(goalId, UUID.fromString(jwt.getClaimAsString("organization_id")), request);
+    }
+
+    @DeleteMapping("/{goalId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('GESTOR')")
+    public void delete(@PathVariable UUID goalId, @AuthenticationPrincipal Jwt jwt) {
+        goals.delete(goalId, UUID.fromString(jwt.getClaimAsString("organization_id")));
     }
 
     @PatchMapping("/{goalId}/state")

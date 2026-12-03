@@ -100,6 +100,7 @@ Cada item recebe estado `[ ] planejado`, `[x] concluído com evidência` ou `[!]
 - [x] Integrar login/logout/perfil e consulta de membros nos clientes Web e Mobile. A Web restaura a sessão por cookie conforme D-021; o Mobile mantém o token em memória.
 - [x] Integrar cadastro de colaboradores e gestores da própria organização na Web e no Mobile, conforme D-019 e T-19/T-20.
 - [x] Permitir cadastro de empresa e primeiro gestor pela tela de entrada na Web e no Mobile, conforme D-020.
+- [x] Disponibilizar edição e remoção de membros e registros de atividade, metas e ações, preservando vínculos e histórico de cálculo, conforme D-022 e V6.
 - [x] Disponibilizar perfil `local-demo` não destrutivo e fixtures de teste isoladas em duas organizações.
 - [x] Executar T-01–T-04 e cenários de token inválido/expirado, ausência de bearer, logout/revogação e troca de papel em PostgreSQL 18.6.
 

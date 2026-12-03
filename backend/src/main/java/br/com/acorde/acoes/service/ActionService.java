@@ -20,14 +20,7 @@ public class ActionService {
 
     @Transactional
     public ActionResponse create(UUID organizationId, CreateActionRequest request) {
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM metas_carbono WHERE organizacao_id = ? AND id = ?",
-                Integer.class, organizationId, request.goalId()) == 0) {
-            throw notFound();
-        }
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM membros WHERE organizacao_id = ? AND id = ? AND ativo = TRUE",
-                Integer.class, organizationId, request.responsibleMemberId()) == 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_responsible_member", "Responsável não pertence a esta organização ou está inativo.");
-        }
+        validateReferences(organizationId, request);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO acoes_reducao(id, organizacao_id, meta_id, responsavel_membro_id, titulo, descricao, prazo)
@@ -37,10 +30,37 @@ public class ActionService {
         return find(id, organizationId);
     }
 
+    private void validateReferences(UUID organizationId, CreateActionRequest request) {
+        if (jdbc.query("SELECT id FROM metas_carbono WHERE organizacao_id = ? AND id = ? AND excluido_em IS NULL FOR UPDATE",
+                rs -> !rs.next(), organizationId, request.goalId())) throw notFound();
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM membros WHERE organizacao_id = ? AND id = ? AND ativo = TRUE",
+                Integer.class, organizationId, request.responsibleMemberId()) == 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_responsible_member", "Responsável não pertence a esta organização ou está inativo.");
+        }
+    }
+
+    @Transactional
+    public ActionResponse update(UUID id, UUID organizationId, CreateActionRequest request) {
+        find(id, organizationId);
+        validateReferences(organizationId, request);
+        if (jdbc.update("""
+                UPDATE acoes_reducao SET meta_id = ?, responsavel_membro_id = ?, titulo = ?, descricao = ?, prazo = ?,
+                    atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND organizacao_id = ? AND excluido_em IS NULL
+                """, request.goalId(), request.responsibleMemberId(), request.title().trim(), request.description(),
+                request.dueDate(), id, organizationId) == 0) throw notFound();
+        return find(id, organizationId);
+    }
+
+    @Transactional
+    public void delete(UUID id, UUID organizationId) {
+        if (jdbc.update("UPDATE acoes_reducao SET excluido_em = CURRENT_TIMESTAMP WHERE id = ? AND organizacao_id = ? AND excluido_em IS NULL",
+                id, organizationId) == 0) throw notFound();
+    }
+
     public List<ActionResponse> list(UUID organizationId, UUID memberId, boolean manager) {
         String sql = """
                 SELECT id, meta_id, responsavel_membro_id, titulo, descricao, prazo, estado
-                FROM acoes_reducao WHERE organizacao_id = ? AND (? = TRUE OR responsavel_membro_id = ?)
+                FROM acoes_reducao WHERE organizacao_id = ? AND excluido_em IS NULL AND (? = TRUE OR responsavel_membro_id = ?)
                 ORDER BY prazo, criado_em
                 """;
         return jdbc.query(sql, (rs, row) -> new ActionResponse(rs.getObject("id", UUID.class),
@@ -54,12 +74,14 @@ public class ActionService {
         if (!STATES.contains(state)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "Estado de ação inválido.");
         }
+        if (jdbc.query("SELECT id FROM acoes_reducao WHERE id = ? AND organizacao_id = ? AND excluido_em IS NULL FOR UPDATE",
+                rs -> !rs.next(), id, organizationId)) throw notFound();
         ActionResponse current = find(id, organizationId);
         if (!manager && !current.responsibleMemberId().equals(memberId)) throw notFound();
         if (!manager && !allowedCollaboratorTransition(current.state(), state)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "forbidden_transition", "Responsáveis podem avançar uma ação atribuída; cancelamento e reabertura cabem ao gestor.");
         }
-        jdbc.update("UPDATE acoes_reducao SET estado = ?, atualizado_em = CURRENT_TIMESTAMP WHERE organizacao_id = ? AND id = ?",
+        jdbc.update("UPDATE acoes_reducao SET estado = ?, atualizado_em = CURRENT_TIMESTAMP WHERE organizacao_id = ? AND id = ? AND excluido_em IS NULL",
                 state, organizationId, id);
         return find(id, organizationId);
     }
@@ -72,7 +94,7 @@ public class ActionService {
     private ActionResponse find(UUID id, UUID organizationId) {
         List<ActionResponse> rows = jdbc.query("""
                 SELECT id, meta_id, responsavel_membro_id, titulo, descricao, prazo, estado
-                FROM acoes_reducao WHERE organizacao_id = ? AND id = ?
+                FROM acoes_reducao WHERE organizacao_id = ? AND id = ? AND excluido_em IS NULL
                 """, (rs, row) -> new ActionResponse(rs.getObject("id", UUID.class),
                 rs.getObject("meta_id", UUID.class), rs.getObject("responsavel_membro_id", UUID.class),
                 rs.getString("titulo"), rs.getString("descricao"), rs.getDate("prazo").toLocalDate(),

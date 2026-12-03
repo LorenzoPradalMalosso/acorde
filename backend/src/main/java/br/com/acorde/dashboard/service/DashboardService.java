@@ -32,7 +32,7 @@ public class DashboardService {
                     FROM atividades_emissoras a
                     LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE AND r.estado = 'VALIDA'
                     LEFT JOIN fatores_emissao f ON f.id = r.fator_id
-                    WHERE a.organizacao_id = ?
+                    WHERE a.organizacao_id = ? AND a.excluido_em IS NULL
                       AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
                       AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
                     GROUP BY a.categoria
@@ -55,7 +55,7 @@ public class DashboardService {
                 FROM atividades_emissoras a
                 LEFT JOIN registros_emissao r ON r.atividade_id = a.id AND r.vigente = TRUE AND r.estado = 'VALIDA'
                 LEFT JOIN fatores_emissao f ON f.id = r.fator_id
-                WHERE a.organizacao_id = ?
+                WHERE a.organizacao_id = ? AND a.excluido_em IS NULL
                   AND (CAST(? AS DATE) IS NULL OR a.periodo_inicio >= ?)
                   AND (CAST(? AS DATE) IS NULL OR a.periodo_fim <= ?)
                 GROUP BY a.periodo_inicio, a.periodo_fim

@@ -55,4 +55,5 @@ public class OrganizationMember {
     public Instant getJoinedAt() { return joinedAt; }
 
     public void changeRole(MemberRole role) { this.role = role; }
+    public void deactivate() { this.active = false; }
 }

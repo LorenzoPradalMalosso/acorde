@@ -176,9 +176,10 @@ extension _Screens on _AuthenticationScreenState {
     }
     if (profile['role'] == 'GESTOR') {
       return _memberFormOpen
-          ? _detailScreen('Cadastrar membro', [
-              _memberRegistrationForm(profile),
-            ])
+          ? _detailScreen(
+              _editingMemberId == null ? 'Cadastrar membro' : 'Editar membro',
+              [_memberRegistrationForm(profile)],
+            )
           : _managerScreen(profile);
     }
     if (_commuteOpen) {
@@ -958,8 +959,27 @@ extension _Screens on _AuthenticationScreenState {
                 if (item['inputs'] case final Map<String, dynamic> inputs)
                   TextButton(
                     onPressed: _busy ? null : () => _editCommute(item, inputs),
-                    child: const Text('Corrigir dados'),
+                    child: const Text('Editar dados'),
                   ),
+              if (item['canReprocess'] == true)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (await _confirmDelete(
+                                'Excluir este registro de emissão?',
+                              ) &&
+                              mounted) {
+                            await _deleteItem(
+                              'carbon/activities/${item['id']}',
+                              () => _activities.removeWhere(
+                                (entry) => entry['id'] == item['id'],
+                              ),
+                            );
+                          }
+                        },
+                  child: const Text('Excluir registro'),
+                ),
             ],
           ),
         ),
@@ -1173,6 +1193,35 @@ extension _Screens on _AuthenticationScreenState {
               subtitle: Text(
                 '${member['email']} · ${member['role'] == 'GESTOR' ? 'Gestor' : 'Colaborador'}',
               ),
+              trailing: PopupMenuButton<String>(
+                enabled: !_busy,
+                onSelected: (value) async {
+                  if (value == 'edit') {
+                    _changeView(() {
+                      _editingMemberId = member['id'] as String;
+                      _memberNameController.text = member['name'] as String;
+                      _memberEmailController.text = member['email'] as String;
+                      _newMemberRole = member['role'] as String;
+                      _memberFormOpen = true;
+                      _error = null;
+                    });
+                  } else if (await _confirmDelete(
+                        'Excluir ${member['name']} da organização?',
+                      ) &&
+                      mounted) {
+                    await _deleteItem(
+                      'organizations/${profile['organizationId']}/members/${member['id']}',
+                      () => _members.removeWhere(
+                        (entry) => entry['id'] == member['id'],
+                      ),
+                    );
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Editar')),
+                  PopupMenuItem(value: 'delete', child: Text('Excluir')),
+                ],
+              ),
             ),
           OutlinedButton(
             onPressed: _busy ? null : () => _refresh(_loadMembers),
@@ -1232,50 +1281,79 @@ extension _Screens on _AuthenticationScreenState {
                 : (value) => _changeView(() => _newMemberRole = value!),
           ),
           const SizedBox(height: 16),
-          TextFormField(
-            controller: _memberPasswordController,
-            enabled: !_busy,
-            obscureText: !_showMemberPassword,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: 'Senha inicial',
-              helperText: 'Compartilhe a senha por um canal privado.',
-              helperMaxLines: 2,
-              suffixIcon: IconButton(
-                tooltip: _showMemberPassword
-                    ? 'Ocultar senha inicial'
-                    : 'Mostrar senha inicial',
-                onPressed: _busy
-                    ? null
-                    : () => _changeView(
-                        () => _showMemberPassword = !_showMemberPassword,
-                      ),
-                icon: Icon(
-                  _showMemberPassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+          if (_editingMemberId == null)
+            TextFormField(
+              controller: _memberPasswordController,
+              enabled: !_busy,
+              obscureText: !_showMemberPassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: 'Senha inicial',
+                helperText: 'Compartilhe a senha por um canal privado.',
+                helperMaxLines: 2,
+                suffixIcon: IconButton(
+                  tooltip: _showMemberPassword
+                      ? 'Ocultar senha inicial'
+                      : 'Mostrar senha inicial',
+                  onPressed: _busy
+                      ? null
+                      : () => _changeView(
+                          () => _showMemberPassword = !_showMemberPassword,
+                        ),
+                  icon: Icon(
+                    _showMemberPassword
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                 ),
               ),
+              validator: (value) {
+                final password = value ?? '';
+                if (password.trim().isEmpty || password.length < 12) {
+                  return 'Use pelo menos 12 caracteres.';
+                }
+                if (utf8.encode(password).length > 72) {
+                  return 'Use até 72 bytes.';
+                }
+                return null;
+              },
             ),
-            validator: (value) {
-              final password = value ?? '';
-              if (password.trim().isEmpty || password.length < 12) {
-                return 'Use pelo menos 12 caracteres.';
-              }
-              if (utf8.encode(password).length > 72) return 'Use até 72 bytes.';
-              return null;
-            },
-          ),
           const SizedBox(height: 18),
           FilledButton(
             onPressed: _busy ? null : _registerMember,
-            child: Text(_busy ? 'Cadastrando…' : 'Cadastrar membro'),
+            child: Text(
+              _busy
+                  ? 'Salvando…'
+                  : _editingMemberId == null
+                  ? 'Cadastrar membro'
+                  : 'Salvar alterações',
+            ),
           ),
         ],
       ),
     ),
   );
+
+  Future<bool> _confirmDelete(String message) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Confirmar exclusão'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   List<Widget> _profileContent(Map<String, dynamic> profile) => [
     _Surface(

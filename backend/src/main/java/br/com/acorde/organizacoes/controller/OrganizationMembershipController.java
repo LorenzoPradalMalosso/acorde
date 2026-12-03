@@ -3,6 +3,7 @@ package br.com.acorde.organizacoes.controller;
 import br.com.acorde.organizacoes.dto.ChangeMemberRoleRequest;
 import br.com.acorde.organizacoes.dto.CreateMemberRequest;
 import br.com.acorde.organizacoes.dto.MemberResponse;
+import br.com.acorde.organizacoes.dto.UpdateMemberRequest;
 import br.com.acorde.organizacoes.service.OrganizationMembershipService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -12,6 +13,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,6 +44,20 @@ public class OrganizationMembershipController {
     public MemberResponse create(@PathVariable UUID organizationId, @Valid @RequestBody CreateMemberRequest request,
                                  @AuthenticationPrincipal Jwt jwt) {
         return membershipService.createMember(organizationId, request, jwt);
+    }
+
+    @PutMapping("/{memberId}")
+    @PreAuthorize("hasRole('GESTOR')")
+    public MemberResponse update(@PathVariable UUID organizationId, @PathVariable UUID memberId,
+                                 @Valid @RequestBody UpdateMemberRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return membershipService.updateMember(organizationId, memberId, request, jwt);
+    }
+
+    @DeleteMapping("/{memberId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('GESTOR')")
+    public void delete(@PathVariable UUID organizationId, @PathVariable UUID memberId, @AuthenticationPrincipal Jwt jwt) {
+        membershipService.deleteMember(organizationId, memberId, jwt);
     }
 
     @PatchMapping("/{memberId}/role")
