@@ -172,4 +172,86 @@ void main() {
       expect(find.text('gestora@example.test'), findsOneWidget);
     }, () => client);
   });
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'small screen and enlarged text remain usable (${dark ? 'dark' : 'light'})',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 700));
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(() {
+          tester.binding.setSurfaceSize(null);
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+        });
+        final client = MockClient((request) async {
+          if (request.url.path == '/api/auth/login') {
+            return http.Response(
+              jsonEncode({
+                'accessToken': 'token-de-teste',
+                'expiresAt': DateTime.now()
+                    .toUtc()
+                    .add(const Duration(minutes: 15))
+                    .toIso8601String(),
+                'profile': {
+                  'name': 'Colaboradora de teste',
+                  'email': 'colaboradora@example.test',
+                  'role': 'COLABORADOR',
+                  'organizationId': 'org-teste',
+                  'organizationName':
+                      'Organização com nome longo para teste de layout',
+                },
+              }),
+              200,
+            );
+          }
+          expect([
+            '/api/carbon/activities',
+            '/api/actions',
+          ], contains(request.url.path));
+          return http.Response('[]', 200);
+        });
+        await http.runWithClient(() async {
+          await tester.pumpWidget(const AcordeApp());
+          if (dark) {
+            await tester.tap(find.byTooltip('Ativar tema escuro'));
+            await tester.pumpAndSettle();
+          }
+          expect(tester.takeException(), isNull);
+          await tester.enterText(
+            find.byType(TextFormField).at(0),
+            'colaboradora@example.test',
+          );
+          await tester.enterText(
+            find.byType(TextFormField).at(1),
+            'senha-ficticia-12',
+          );
+          final login = find.widgetWithText(FilledButton, 'Entrar');
+          await tester.ensureVisible(login);
+          await tester.tap(login);
+          await tester.pumpAndSettle();
+          expect(find.text('Olá, Colaboradora!'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          final commute = find.text('Registrar deslocamento');
+          for (
+            var scroll = 0;
+            commute.hitTestable().evaluate().isEmpty && scroll < 20;
+            scroll++
+          ) {
+            await tester.drag(
+              find.byType(ListView).first,
+              const Offset(0, -100),
+            );
+            await tester.pumpAndSettle();
+          }
+          expect(commute.hitTestable(), findsOneWidget);
+          await tester.tap(commute);
+          await tester.pumpAndSettle();
+          expect(find.byType(TextField), findsWidgets);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+        }, () => client);
+      },
+    );
+  }
 }

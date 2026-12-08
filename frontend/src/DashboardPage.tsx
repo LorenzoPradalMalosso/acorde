@@ -27,7 +27,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
   const unavailable = loading ? 'Carregando…' : error ? 'Indisponível' : 'Sem cálculo válido'
 
   return <>
-    <PageHeading title="Dashboard" description="Estimativas parciais das fontes registradas.">
+    <PageHeading title="Dashboard" description="Uma visão das fontes registradas e dos próximos passos.">
       <button className="secondary-button" onClick={onRetry} disabled={loading}><Icon name="refresh"/>Atualizar</button>
       <div className="period-control">
         <Icon name="calendar"/>
@@ -38,7 +38,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
     </PageHeading>
     {error && <div className="notice error" role="alert">{error}<button className="secondary-button compact" onClick={onRetry}>Tentar novamente</button></div>}
     <div className="metric-grid" aria-busy={loading}>
-      <Metric label="Estimativas de teste" value={total} icon="cloud" fallback={unavailable}>
+      <Metric label="Estimativas de teste" value={total} icon="cloud" fallback={unavailable} tone="featured">
         {dashboard && `${formatNumber(dashboard.activityCount)} atividades no período`}
       </Metric>
       <Metric label="Estimativas com fatores aprovados" value={dashboard?.realEmissionsKgCo2e ?? null} icon="energy" fallback={unavailable}>Cobertura parcial das fontes registradas.</Metric>

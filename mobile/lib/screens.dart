@@ -246,22 +246,27 @@ extension _Screens on _AuthenticationScreenState {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _destination.index,
-        onDestinationSelected: _busy
-            ? null
-            : (index) => _navigate(_Destination.values[index]),
-        destinations: [
-          for (final item in _Destination.values)
-            NavigationDestination(
-              icon: Icon(item.icon),
-              selectedIcon: Icon(
-                item.selectedIcon,
-                color: _colors.onSecondaryContainer,
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: _colors.outlineVariant)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _destination.index,
+          onDestinationSelected: _busy
+              ? null
+              : (index) => _navigate(_Destination.values[index]),
+          destinations: [
+            for (final item in _Destination.values)
+              NavigationDestination(
+                icon: Icon(item.icon),
+                selectedIcon: Icon(
+                  item.selectedIcon,
+                  color: _colors.onSecondaryContainer,
+                ),
+                label: item.label,
               ),
-              label: item.label,
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -269,30 +274,19 @@ extension _Screens on _AuthenticationScreenState {
   Widget _loginScreen() => Scaffold(
     body: Stack(
       children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: CustomPaint(
-                painter: _BandsPainter(),
-                child: const SizedBox(width: double.infinity, height: 100),
-              ),
-            ),
-          ),
-        ),
         SafeArea(
           child: _ScreenList(
             children: [
               Align(alignment: Alignment.centerRight, child: _themeButton()),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 22),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 child: Center(
                   child: Image.asset(
                     widget.isDark
                         ? 'assets/branding/acorde-horizontal-inverso.png'
                         : 'assets/branding/acorde-horizontal-principal.png',
-                    width: 228,
-                    height: 58,
+                    width: 200,
+                    height: 52,
                     fit: BoxFit.contain,
                     semanticLabel: 'Acorde 2.0',
                   ),
@@ -309,6 +303,11 @@ extension _Screens on _AuthenticationScreenState {
                         _heading(
                           'Entre na sua conta',
                           _theme.textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Seus registros e ações, em sintonia.',
+                          style: TextStyle(color: _colors.onSurfaceVariant),
                         ),
                         const SizedBox(height: 18),
                         TextFormField(
@@ -425,7 +424,12 @@ extension _Screens on _AuthenticationScreenState {
                   ),
                 ),
               ),
-              const SizedBox(height: 80),
+              const SizedBox(height: 24),
+              Text(
+                'Energia, mobilidade e ações de redução.',
+                textAlign: TextAlign.center,
+                style: _theme.textTheme.bodySmall,
+              ),
             ],
           ),
         ),
@@ -558,62 +562,79 @@ extension _Screens on _AuthenticationScreenState {
     final openCount = _actions.where(_isOpen).length;
 
     return [
-      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Image.asset(
+                widget.isDark
+                    ? 'assets/branding/acorde-horizontal-inverso.png'
+                    : 'assets/branding/acorde-horizontal-principal.png',
+                width: 180,
+                height: 46,
+                fit: BoxFit.contain,
+                semanticLabel: 'Acorde 2.0',
+              ),
+            ),
+          ),
+          _themeButton(),
+        ],
+      ),
+      const SizedBox(height: 24),
       _heading('Olá, $givenName!', _theme.textTheme.headlineMedium),
       Text(
         'Acompanhe seus registros e ações ambientais.',
         style: TextStyle(color: _colors.onSurfaceVariant),
       ),
-      const SizedBox(height: 15),
+      const SizedBox(height: 24),
       _Surface(
-        tinted: true,
-        padding: const EdgeInsets.all(18),
-        child: Stack(
+        prominent: true,
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: ExcludeSemantics(
-                  child: Icon(
-                    Icons.cloud_outlined,
-                    size: 78,
-                    color: _colors.primary.withValues(alpha: .13),
+            Row(
+              children: [
+                const Icon(Icons.cloud_outlined, color: AcordeColors.menta),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _heading(
+                    'Suas estimativas de teste',
+                    _theme.textTheme.titleMedium?.copyWith(
+                      color: AcordeColors.branco,
+                    ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Text(
+              latest == null
+                  ? 'Sem cálculo válido'
+                  : _emissions(latest['emissionsKgCo2e']),
+              style: _theme.textTheme.headlineMedium?.copyWith(
+                color: AcordeColors.branco,
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _heading(
-                  'Suas estimativas de teste',
-                  _theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Último deslocamento calculado',
-                  style: TextStyle(color: _colors.onSecondaryContainer),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  latest == null
-                      ? 'Sem cálculo válido'
-                      : _emissions(latest['emissionsKgCo2e']),
-                  style: _theme.textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  latest == null
-                      ? 'Consulte o estado dos seus registros.'
-                      : _period(latest),
-                  style: TextStyle(color: _colors.onSecondaryContainer),
-                ),
-              ],
+            const SizedBox(height: 8),
+            Text(
+              'Último deslocamento calculado',
+              style: const TextStyle(color: AcordeColors.borda),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              latest == null
+                  ? 'Consulte o estado dos seus registros.'
+                  : _period(latest),
+              style: const TextStyle(color: AcordeColors.borda),
             ),
           ],
         ),
       ),
-      const SizedBox(height: 11),
+      const SizedBox(height: 24),
+      _heading('O que você quer fazer?', _theme.textTheme.titleMedium),
+      const SizedBox(height: 12),
       IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -625,7 +646,7 @@ extension _Screens on _AuthenticationScreenState {
                 _openCommute,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 16),
             Expanded(
               child: _shortcut(
                 Icons.fact_check_outlined,
@@ -636,7 +657,7 @@ extension _Screens on _AuthenticationScreenState {
           ],
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 24),
       _Surface(
         onTap: _busy ? null : () => _navigate(_Destination.actions),
         child: Row(
@@ -667,13 +688,12 @@ extension _Screens on _AuthenticationScreenState {
   }
 
   Widget _shortcut(IconData icon, String label, VoidCallback tap) => _Surface(
-    tinted: true,
     onTap: _busy ? null : tap,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _IconTile(icon),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         _heading(label, _theme.textTheme.titleMedium),
       ],
     ),
@@ -1420,7 +1440,7 @@ class _ScreenList extends StatelessWidget {
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: children,
       ),
     ),
@@ -1432,18 +1452,30 @@ class _Surface extends StatelessWidget {
     required this.child,
     this.onTap,
     this.tinted = false,
-    this.padding = const EdgeInsets.all(13),
+    this.prominent = false,
+    this.padding = const EdgeInsets.all(16),
   });
   final Widget child;
   final VoidCallback? onTap;
   final bool tinted;
+  final bool prominent;
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      color: tinted ? theme.colorScheme.secondaryContainer : null,
+      color: prominent
+          ? AcordeColors.verdeProfundo
+          : tinted
+          ? theme.colorScheme.secondaryContainer
+          : null,
+      shape: prominent
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: theme.colorScheme.outlineVariant),
+            )
+          : null,
       clipBehavior: Clip.antiAlias,
       child: onTap == null
           ? Padding(padding: padding, child: child)
@@ -1468,7 +1500,7 @@ class _IconTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: SizedBox.square(
-        dimension: 40,
+        dimension: 44,
         child: Icon(icon, size: 22, color: colors.onSecondaryContainer),
       ),
     );
@@ -1501,10 +1533,10 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final (background, foreground) = switch (status) {
-      'PENDENTE' => (const Color(0xfffff3d7), const Color(0xff745100)),
+      'PENDENTE' => (AcordeColors.alertaFundo, AcordeColors.alertaTexto),
       'VALIDA' ||
       'EM_ANDAMENTO' ||
-      'CONCLUIDA' => (colors.secondaryContainer, colors.onSecondaryContainer),
+      'CONCLUIDA' => (AcordeColors.sucessoFundo, AcordeColors.sucessoTexto),
       _ => (colors.surfaceContainerHighest, colors.onSurface),
     };
     return DecoratedBox(
@@ -1525,45 +1557,4 @@ class _StatusPill extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BandsPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final back = Path()
-      ..moveTo(0, h * .35)
-      ..cubicTo(w * .22, h * .22, w * .44, h * .87, w * .69, h * .52)
-      ..quadraticBezierTo(w * .85, h * .18, w, h * .24)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    final middle = Path()
-      ..moveTo(0, h * .64)
-      ..cubicTo(w * .23, h * .1, w * .51, h * .75, w * .7, h * .64)
-      ..quadraticBezierTo(w * .85, h * .65, w, h * .39)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    final front = Path()
-      ..moveTo(0, h * .69)
-      ..cubicTo(w * .24, h * .43, w * .4, h * .97, w * .67, h * .8)
-      ..quadraticBezierTo(w * .86, h * .71, w, h * .63)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-    canvas.drawPath(
-      back,
-      Paint()..color = AcordeColors.menta.withValues(alpha: .5),
-    );
-    canvas.drawPath(
-      middle,
-      Paint()..color = AcordeColors.verdeMedio.withValues(alpha: .62),
-    );
-    canvas.drawPath(front, Paint()..color = AcordeColors.verdeProfundo);
-  }
-
-  @override
-  bool shouldRepaint(covariant _BandsPainter oldDelegate) => false;
 }
