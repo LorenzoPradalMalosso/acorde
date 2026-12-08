@@ -600,7 +600,7 @@ extension _Screens on _AuthenticationScreenState {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _heading(
-                    'Suas estimativas de teste',
+                    'Emissões estimadas',
                     _theme.textTheme.titleMedium?.copyWith(
                       color: AcordeColors.branco,
                     ),

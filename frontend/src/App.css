@@ -63,7 +63,7 @@ h3 { font-size: 1rem; }
 .login-visual {
   position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 3rem;
   padding: clamp(2rem, 5vw, 5rem);
-  background: var(--acorde-primary);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--acorde-primary) 64%, transparent), color-mix(in srgb, var(--acorde-primary) 56%, transparent) 45%, color-mix(in srgb, var(--acorde-primary) 76%, transparent)), var(--acorde-primary) url('/branding/floresta-acorde.jpg') center / cover no-repeat;
   color: var(--acorde-background);
 }
 .login-logo { width: 13rem; max-width: 100%; }

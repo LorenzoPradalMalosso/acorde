@@ -24,7 +24,7 @@ Os logotipos são os arquivos oficiais, sem alterações de geometria ou cor. As
 
 ## Regras dos componentes
 
-- **Login:** identidade e proposta do produto à esquerda no desktop Web; formulário em cartão. Em telas estreitas, a marca acompanha o formulário. O Mobile apresenta a mesma hierarquia, sem as faixas decorativas anteriores.
+- **Login:** identidade e proposta do produto sobre a paisagem original à esquerda no desktop Web, com sobreposição verde para legibilidade; formulário em cartão. Em telas estreitas, a marca acompanha o formulário. O Mobile apresenta a mesma hierarquia, sem as faixas decorativas anteriores.
 - **Navegação:** contexto da organização no topo Web, item atual destacado no menu lateral e navegação adaptada à largura. No Mobile, barra inferior com ícones e rótulos e separação da área de conteúdo.
 - **Dashboard:** destaque para estimativas de teste, cartão separado para fatores aprovados e agrupamento de fontes/pendências. Indicadores ausentes continuam indisponíveis; as unidades, notas de cobertura e limitações permanecem visíveis.
 - **Mobile:** início com último deslocamento calculado, atalhos para registro e ações e quantidade de ações abertas. Conteúdo rolável e cartões com preenchimento consistente.
@@ -43,11 +43,11 @@ Os logotipos são os arquivos oficiais, sem alterações de geometria ou cor. As
 
 ## Conteúdo e tom
 
-Usar frases curtas e termos concretos: “Registrar deslocamento”, “Ver histórico” e “Sem cálculo válido”. Preservar “Estimativas de teste” e as notas de cobertura parcial. Não prometer redução ambiental sem dados comparáveis nem substituir pendência por zero.
+Usar frases curtas e termos concretos: “Registrar deslocamento”, “Ver histórico” e “Sem cálculo válido”. Conforme D-028, usar “Total de emissões estimadas” no dashboard e “Emissões estimadas” no Mobile, preservando as notas de cobertura parcial e a identificação da origem dos fatores nos detalhes. Não prometer redução ambiental sem dados comparáveis nem substituir pendência por zero.
 
 ## Migração e padrões a evitar
 
-A direção refina a apresentação de D-013: a paisagem do login e as faixas do Mobile deixam de ser exibidas. Os arquivos históricos permanecem no repositório. Não introduzir novas tonalidades por tela, trocar fontes, redesenhar a marca, acrescentar animações decorativas ou instalar bibliotecas de componentes para reproduzir controles já existentes.
+A direção refina a apresentação de D-013. Após o feedback do solicitante em 08/12/2026, a paisagem original foi restaurada no login Web, mantendo a hierarquia e os componentes refinados. As faixas decorativas do Mobile deixam de ser exibidas. Os arquivos históricos permanecem no repositório. Não introduzir novas tonalidades por tela, trocar fontes, redesenhar a marca, acrescentar animações decorativas ou instalar bibliotecas de componentes para reproduzir controles já existentes.
 
 ## Checklist de revisão
 

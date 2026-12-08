@@ -30,7 +30,7 @@ Prototipar estados vazios, pendentes por falta de fator/dados, erro de rede, aum
 
 ## Paisagem do login Web
 
-Registro histórico de D-013; a imagem permanece no repositório, mas deixa de ser exibida após D-026.
+Paisagem original de D-013, restaurada no login Web após o feedback do solicitante sobre D-026 em 08/12/2026. A sobreposição verde mantém a legibilidade do logotipo e dos textos, junto aos componentes refinados.
 
 A imagem [floresta-acorde.jpg](../../frontend/public/branding/floresta-acorde.jpg) foi criada com o ImageGen integrado como ilustração decorativa. A direção visual seguiu o PNG local e a avaliação de hierarquia, legibilidade e responsividade da [Awwwards Skill](https://github.com/Muski360/awwwards-skill).
 

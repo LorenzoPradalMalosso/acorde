@@ -33,7 +33,7 @@ FE = fator de emissão compatível com a unidade, categoria, escopo, região e p
 - O painel deve dizer que o total cobre as fontes e períodos registrados, sem chamar a soma parcial de inventário completo.
 - Comparar redução apenas quando período-base e período atual forem comparáveis. Se a base for zero ou inválida, a redução percentual permanece indefinida; uma variação negativa pode indicar aumento de emissões.
 - Emissões diretas operacionais iguais a zero para caminhada/bicicleta não significam impacto de ciclo de vida zero.
-- A versão de teste usa fatores fictícios em todas as organizações. O dashboard identifica os totais como estimativas de teste. As revisões preservam a proveniência e os cálculos ambientais ficam reservados a uma etapa futura.
+- A versão de teste usa fatores fictícios em todas as organizações. Conforme D-028, o dashboard apresenta “Total de emissões estimadas”, sem a expressão “de teste” nos rótulos dos resultados. As notas de cobertura, os detalhes dos fatores e as revisões preservam a proveniência; a mudança de texto não aprova fatores nem valida resultados ambientais.
 - Evitar dupla contagem de caronas e registros repetidos; a regra de deduplicação ainda deve ser especificada.
 
 ## Baseline original preservada (RF01–RF11)
