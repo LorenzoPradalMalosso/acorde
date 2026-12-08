@@ -38,7 +38,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
     </PageHeading>
     {error && <div className="notice error" role="alert">{error}<button className="secondary-button compact" onClick={onRetry}>Tentar novamente</button></div>}
     <div className="metric-grid" aria-busy={loading}>
-      <Metric label="Estimativas de teste" value={total} icon="cloud" fallback={unavailable} tone="featured">
+      <Metric label="Total de emissões estimadas" value={total} icon="cloud" fallback={unavailable} tone="featured">
         {dashboard && `${formatNumber(dashboard.activityCount)} atividades no período`}
       </Metric>
       <Metric label="Estimativas com fatores aprovados" value={dashboard?.realEmissionsKgCo2e ?? null} icon="energy" fallback={unavailable}>Cobertura parcial das fontes registradas.</Metric>
@@ -71,7 +71,7 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
         </div>
       </section>
     </div>
-    <Info>{dashboard?.coverageNote ?? 'Os totais e gráficos usam fatores de emissão fictícios para teste.'} A comparação entre períodos depende de cobertura e metodologia compatíveis.</Info>
+    <Info>{dashboard?.coverageNote ?? 'Os totais e gráficos usam fatores de emissão fictícios.'} A comparação entre períodos depende de cobertura e metodologia compatíveis.</Info>
     <div className="dashboard-footer">
       <button className="secondary-button" onClick={() => goRecords()}>Ver histórico</button>
       <button className="primary-button" onClick={goEnergy}><Icon name="plus"/>Registrar energia</button>

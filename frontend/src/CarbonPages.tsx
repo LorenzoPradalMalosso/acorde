@@ -131,7 +131,7 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
       const record = await readJson<Activity>(await request(path, jsonBody('POST', activity)))
       const message = record.emissionsKgCo2e === null
         ? `Registro salvo com cálculo pendente. ${record.justification ?? ''}`.trim()
-        : `Estimativa ${record.synthetic ? 'de teste' : 'com fator aprovado'} registrada — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
+        : `Emissão estimada registrada — ${formatNumber(record.emissionsKgCo2e)} kg CO₂e.`
       idempotencyKey.current = null
       form.reset()
       setFormVersion((version) => version + 1)
@@ -176,7 +176,7 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
         <span className="metric-icon"><Icon name="info"/></span>
         <h2>Cálculo automático</h2>
         <p>{commute
-          ? 'A estimativa de teste usa distância, dias e o fator da modalidade. Caminhada e bicicleta sem motor têm zero operacional direto.'
+          ? 'A estimativa usa distância, dias e o fator da modalidade. Caminhada e bicicleta sem motor têm zero operacional direto.'
           : 'Escolha um fator compatível com a rede e todo o período de consumo.'}</p>
         <div className="calc-equation">E = Q × FE</div>
         <p>Sem fator compatível, o registro permanece pendente.</p>
@@ -232,7 +232,7 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
             <td>{formatDate(item.periodStart)} a {formatDate(item.periodEnd)}</td>
             <td>{formatNumber(item.quantity)} {item.unit}</td>
             <td><Status state={item.state}/></td>
-            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e · ${item.synthetic ? 'teste' : 'fator aprovado'}`}</td>
+            <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}</td>
             <td><button className="link-button" onClick={() => setSelected(item)}>Ver revisões</button></td>
           </tr>)}</tbody>
         </table>
@@ -322,7 +322,7 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
       setEditing(false)
       setNotice(updated.emissionsKgCo2e === null
         ? updated.justification ?? 'O cálculo continua pendente.'
-        : `Estimativa ${updated.synthetic ? 'de teste' : 'com fator aprovado'} atualizada — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
+        : `Emissão estimada atualizada — ${formatNumber(updated.emissionsKgCo2e)} kg CO₂e.`)
     } catch (reason) {
       setReprocessError(errorMessage(reason))
     } finally {

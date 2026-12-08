@@ -65,3 +65,13 @@ Todas usam dados sintéticos para revisão visual:
 ## Limites e pendências
 
 Validação nativa em Android/iOS, leitores de tela, teclado completo, alto contraste e zoom do navegador permanecem pendentes. As verificações de contraste são amostrais, e ausência de overflow no documento Flutter não garante ausência de recorte no canvas; por isso foram usados também testes de widget e inspeção de capturas. Não se declara conformidade integral WCAG/eMAG, aceite acadêmico ou validação ambiental. Não houve execução adicional de testes de backend, pois esta fatia altera somente apresentação e documentação.
+
+## Ajuste após feedback — paisagem no login Web
+
+Em 08/12/2026, o solicitante preferiu a tela de entrada com a imagem anterior. A paisagem local `floresta-acorde.jpg` foi restaurada como fundo do painel do login, sob uma sobreposição verde. Os demais componentes refinados foram preservados. A captura de login vinculada acima foi atualizada.
+
+Validação deste ajuste: `npm run build` e `npm run lint` passaram. O Chrome headless carregou e decodificou a imagem e verificou o login em 1440, 768, 390 e 320 px nos dois temas (8 capturas), sem rolagem horizontal do documento nem erros JavaScript de página. A versão desktop foi inspecionada visualmente. O cálculo de contraste baseado em cores CSS não avalia os pixels da fotografia; a inspeção não representa auditoria integral de contraste. Não foram repetidos testes Mobile ou de backend para esta alteração restrita ao fundo Web.
+
+## Rótulos das estimativas — D-028
+
+A pedido do solicitante, em 08/12/2026 os resultados passaram a usar “Total de emissões estimadas” na Web e “Emissões estimadas” no Mobile; mensagens de cadastro/atualização e valores do histórico deixaram de exibir “teste”. A origem dos fatores, as notas de cobertura e os dados do cálculo foram preservados. Build e lint Web, análise Dart e os 7 testes Flutter passaram. Não foram adicionados testes para substituições textuais. As capturas anteriores de dashboard e início Mobile são históricas e antecedem esta troca de rótulos.

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -105,9 +104,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
   void initState() {
     super.initState();
     const configured = String.fromEnvironment('ACORDE_API_URL');
-    final defaultUrl = defaultTargetPlatform == TargetPlatform.android
-        ? 'http://10.0.2.2:8080'
-        : 'http://localhost:8080';
+    const defaultUrl = 'https://acorde-api.onrender.com';
     _baseUrl = (configured.isEmpty ? defaultUrl : configured).replaceFirst(
       RegExp(r'/$'),
       '',
@@ -417,7 +414,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         SnackBar(
           content: Text(
             updated['state'] == 'VALIDA'
-                ? 'Estimativa de teste atualizada: ${_emissions(updated['emissionsKgCo2e'])}.'
+                ? 'Emissão estimada atualizada: ${_emissions(updated['emissionsKgCo2e'])}.'
                 : 'O cálculo continua pendente. Confira o motivo no registro.',
           ),
         ),
@@ -619,7 +616,7 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
         SnackBar(
           content: Text(
             created['state'] == 'VALIDA'
-                ? 'Estimativa de teste: ${_emissions(created['emissionsKgCo2e'])}.'
+                ? 'Emissão estimada: ${_emissions(created['emissionsKgCo2e'])}.'
                 : 'Deslocamento salvo. Cálculo pendente.',
           ),
         ),
