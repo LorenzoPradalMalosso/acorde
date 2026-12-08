@@ -13,4 +13,12 @@ abstract final class AcordeColors {
   static const Color borda = Color(0xFFDDEAE4);
   static const Color branco = Color(0xFFFFFFFF);
   static const Color preto = Color(0xFF17231E);
+
+  // Cores funcionais: estados não dependem apenas das cores da marca.
+  static const Color alertaFundo = Color(0xFFFFF3D7);
+  static const Color alertaTexto = Color(0xFF745100);
+  static const Color sucessoFundo = Color(0xFFE0F4E8);
+  static const Color sucessoTexto = Color(0xFF17613A);
+  static const Color erroFundo = Color(0xFFFFF0ED);
+  static const Color erroTexto = Color(0xFF8F281D);
 }

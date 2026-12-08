@@ -4,71 +4,129 @@ import 'acorde_colors.dart';
 
 ThemeData acordeTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
+  final canvas = dark ? AcordeColors.preto : AcordeColors.offWhite;
+  final surface = dark
+      ? Color.lerp(AcordeColors.preto, AcordeColors.verdeProfundo, .25)!
+      : AcordeColors.branco;
+  final foreground = dark ? AcordeColors.offWhite : AcordeColors.grafite;
+  final muted = dark ? AcordeColors.borda : AcordeColors.cinza;
+  final border = dark
+      ? Color.lerp(AcordeColors.preto, AcordeColors.borda, .28)!
+      : AcordeColors.borda;
   final scheme =
       ColorScheme.fromSeed(
         seedColor: AcordeColors.verdeProfundo,
         brightness: brightness,
       ).copyWith(
-        primary: dark ? AcordeColors.menta : AcordeColors.verdeMedio,
+        primary: dark ? AcordeColors.menta : AcordeColors.verdeProfundo,
         onPrimary: dark ? AcordeColors.verdeProfundo : AcordeColors.branco,
-        surface: dark ? AcordeColors.preto : AcordeColors.offWhite,
-        onSurface: dark ? AcordeColors.offWhite : AcordeColors.grafite,
-        onSurfaceVariant: dark ? AcordeColors.borda : AcordeColors.cinza,
+        secondary: dark ? AcordeColors.menta : AcordeColors.verdeMedio,
+        onSecondary: dark ? AcordeColors.verdeProfundo : AcordeColors.branco,
+        surface: surface,
+        onSurface: foreground,
+        onSurfaceVariant: muted,
+        surfaceContainerLowest: canvas,
+        surfaceContainerLow: surface,
+        surfaceContainer: surface,
+        surfaceContainerHigh: dark
+            ? AcordeColors.verdeProfundo
+            : AcordeColors.offWhite,
+        surfaceContainerHighest: dark
+            ? AcordeColors.verdeProfundo
+            : AcordeColors.borda,
         secondaryContainer: dark
             ? AcordeColors.verdeProfundo
             : AcordeColors.verdeClaro,
         onSecondaryContainer: dark
             ? AcordeColors.offWhite
             : AcordeColors.verdeProfundo,
-        outlineVariant: dark ? AcordeColors.verdeMedio : AcordeColors.borda,
+        outline: dark ? AcordeColors.borda : AcordeColors.cinza,
+        outlineVariant: border,
+        error: dark ? AcordeColors.erroFundo : AcordeColors.erroTexto,
+        onError: dark ? AcordeColors.erroTexto : AcordeColors.branco,
+        errorContainer: AcordeColors.erroFundo,
+        onErrorContainer: AcordeColors.erroTexto,
       );
-  final canvas = dark
-      ? AcordeColors.preto
-      : Color.lerp(AcordeColors.offWhite, AcordeColors.verdeClaro, .55)!;
-  final surface = dark ? scheme.surfaceContainerLow : AcordeColors.branco;
-  final base = ThemeData(colorScheme: scheme, fontFamily: 'Inter');
-  final heading = TextStyle(
-    color: scheme.onSurface,
-    fontFamily: 'Manrope',
-    fontWeight: FontWeight.w800,
-    fontVariations: [FontVariation.weight(800)],
-    height: 1.2,
+  final base = ThemeData(
+    colorScheme: scheme,
+    fontFamily: 'Inter',
+    materialTapTargetSize: MaterialTapTargetSize.padded,
   );
+  final heading = TextStyle(
+    color: foreground,
+    fontFamily: 'Manrope',
+    fontWeight: FontWeight.w700,
+    fontVariations: [FontVariation.weight(700)],
+    letterSpacing: -.4,
+    height: 1.25,
+  );
+  const controlRadius = BorderRadius.all(Radius.circular(10));
   final outline = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: controlRadius,
     borderSide: BorderSide(color: scheme.outline),
+  );
+  final buttonStyle = ButtonStyle(
+    minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+    ),
+    shape: const WidgetStatePropertyAll(
+      RoundedRectangleBorder(borderRadius: controlRadius),
+    ),
+    textStyle: const WidgetStatePropertyAll(
+      TextStyle(
+        fontFamily: 'Inter',
+        fontWeight: FontWeight.w600,
+        fontVariations: [FontVariation.weight(600)],
+        fontSize: 14,
+      ),
+    ),
   );
   return base.copyWith(
     scaffoldBackgroundColor: canvas,
     appBarTheme: AppBarThemeData(
       backgroundColor: canvas,
+      foregroundColor: foreground,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: heading.copyWith(fontSize: 19),
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      toolbarHeight: 64,
+      titleTextStyle: heading.copyWith(fontSize: 20),
     ),
     textTheme: base.textTheme.copyWith(
       headlineMedium: heading.copyWith(fontSize: 28),
-      headlineSmall: heading.copyWith(fontSize: 23),
-      titleLarge: heading.copyWith(fontSize: 19),
+      headlineSmall: heading.copyWith(fontSize: 24),
+      titleLarge: heading.copyWith(fontSize: 20),
       titleMedium: heading.copyWith(fontSize: 16),
-      bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.5),
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.6),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.55),
+      bodySmall: base.textTheme.bodySmall?.copyWith(color: muted, height: 1.5),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: surface,
       border: outline,
       enabledBorder: outline,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-      floatingLabelBehavior: FloatingLabelBehavior.always,
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(
-          fontWeight: FontWeight.w700,
-          fontVariations: [FontVariation.weight(700)],
-        ),
+      focusedBorder: outline.copyWith(
+        borderSide: BorderSide(color: scheme.primary, width: 2),
       ),
+      errorBorder: outline.copyWith(
+        borderSide: BorderSide(color: scheme.error),
+      ),
+      focusedErrorBorder: outline.copyWith(
+        borderSide: BorderSide(color: scheme.error, width: 2),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      labelStyle: TextStyle(color: muted, fontSize: 14),
+      hintStyle: TextStyle(color: muted, fontSize: 14),
+      errorMaxLines: 3,
+    ),
+    filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: buttonStyle),
+    textButtonTheme: TextButtonThemeData(style: buttonStyle),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
     cardTheme: CardThemeData(
       color: surface,
@@ -76,15 +134,39 @@ ThemeData acordeTheme(Brightness brightness) {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border),
       ),
+    ),
+    dividerTheme: DividerThemeData(color: border, thickness: 1, space: 32),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: surface,
+      selectedColor: scheme.secondaryContainer,
+      side: BorderSide(color: border),
+      shape: const RoundedRectangleBorder(borderRadius: controlRadius),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      labelStyle: TextStyle(color: foreground, fontSize: 13),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       indicatorColor: scheme.secondaryContainer,
-      height: 66,
+      elevation: 0,
+      height: 76,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? foreground : muted,
+        ),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
   );
 }

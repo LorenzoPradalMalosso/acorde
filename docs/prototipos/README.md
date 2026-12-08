@@ -4,7 +4,7 @@
 
 Antes de publicar URLs, confirmar acesso e permissões. Não incluir convites privados, credenciais ou dados pessoais. Usar identidade e tokens oficiais do Brand Kit.
 
-O solicitante indicou o [Protótipo Acorde 2.0 em Verde Claro](Prot%C3%B3tipo%20Acorde%202.0%20em%20Verde%20Claro.png) como referência visual da implementação (D-013). A Web segue a composição do login com paisagem, menu lateral verde profundo, cartões do dashboard e metas com ações vinculadas. O Mobile segue a navegação de início, registros, ações e perfil, com telas dedicadas para registrar deslocamento e avançar o estado de uma ação. Os valores das telas vêm da API. O início Mobile destaca o último deslocamento com cálculo válido vigente. A aprovação acadêmica e a confirmação da ferramenta do protótipo seguem pendentes.
+O solicitante indicou o [Protótipo Acorde 2.0 em Verde Claro](Prot%C3%B3tipo%20Acorde%202.0%20em%20Verde%20Claro.png) como referência inicial (D-013). Em 08/12/2026, delegou um refinamento profissional para Web e Mobile, registrado em D-026 e na [direção visual atual](direcao-visual.md). A implementação passa a usar login corporativo, menu lateral verde profundo, cartões com hierarquia e componentes consistentes. O Mobile mantém a navegação de início, registros, ações e perfil e destaca o último deslocamento com cálculo válido vigente. Os valores do produto vêm da API; as capturas de verificação usam fixtures explicitamente sintéticas. A aprovação acadêmica e a confirmação da ferramenta dos protótipos históricos seguem pendentes.
 
 ## Fluxos a representar no MVP
 
@@ -29,6 +29,8 @@ O solicitante indicou o [Protótipo Acorde 2.0 em Verde Claro](Prot%C3%B3tipo%20
 Prototipar estados vazios, pendentes por falta de fator/dados, erro de rede, aumento de emissões, cobertura incompleta e ausência de período-base. Não usar números fictícios sem indicação explícita.
 
 ## Paisagem do login Web
+
+Registro histórico de D-013; a imagem permanece no repositório, mas deixa de ser exibida após D-026.
 
 A imagem [floresta-acorde.jpg](../../frontend/public/branding/floresta-acorde.jpg) foi criada com o ImageGen integrado como ilustração decorativa. A direção visual seguiu o PNG local e a avaliação de hierarquia, legibilidade e responsividade da [Awwwards Skill](https://github.com/Muski360/awwwards-skill).
 

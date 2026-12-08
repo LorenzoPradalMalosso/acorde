@@ -3,7 +3,9 @@
 **Fase atual:** 08 — Auditoria e integração (fases 05–07 implementadas; validações manuais/produção ainda pendentes)  
 **Versão:** Acorde 2.0  
 **Estado do repositório:** base técnica, auth, motor V3, clientes Mobile/Web, dashboard e metas/ações implementados; auditoria final em andamento  
-**Última revisão:** 24 de novembro de 2026
+**Última revisão:** 8 de dezembro de 2026
+
+**Refinamento visual de 08/12/2026:** D-026 aplica uma direção corporativa à Web e ao Mobile na branch local `feat/refinamento-visual-web-mobile`, criada a partir de `feat/cadastro-membros` com working tree limpo. Ver [direção visual](../prototipos/direcao-visual.md) e [evidências e pendências específicas](../testes/evidencias-refinamento-visual.md). Esta fatia de apresentação não encerra gates acadêmicos, metodológicos ou de dispositivo das fases abaixo.
 
 ## Objetivo
 

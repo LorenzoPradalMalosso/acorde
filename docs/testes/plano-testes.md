@@ -51,6 +51,8 @@ Verificar WCAG 2.1/2.2 A/AA e eMAG aplicáveis, navegação por teclado, rótulo
 
 ## Registro de execução
 
+O refinamento visual D-026 foi verificado em 08/12/2026 com builds/lint/analyze, sete testes de widget Flutter, capturas em Chrome e fixtures sintéticas de API. Inclui tela de 320 px com texto a 150%, estados vazio/erro e amostras de foco/contraste. Ver [evidências do refinamento](evidencias-refinamento-visual.md). Esse recorte não encerra T-18 nem substitui integração com API real, leitor de tela ou dispositivos Android/iOS.
+
 | Teste | Data | Ambiente | Resultado | Evidência | Responsável |
 |---|---|---|---|---|---|
 | A preencher | — | — | — | — | — |

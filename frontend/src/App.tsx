@@ -171,7 +171,8 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">Ir para o conteúdo</a>
     <aside className="sidebar">
-      <img className="brand-logo" src={inverseBrand} alt="Acorde"/>
+      <div className="sidebar-brand"><img className="brand-logo" src={inverseBrand} alt="Acorde"/><p>Gestão em sintonia.</p></div>
+      <p className="nav-caption">Espaço de trabalho</p>
       <nav aria-label="Navegação principal">
         {navigation.filter(({ role }) => role === null || role === profile.role).map(({ id, label, icon }) => <button key={id} className="nav-item" aria-current={section === id ? 'page' : undefined} onClick={() => navigate(id)}>
           <Icon name={icon}/><span>{label}</span>
@@ -184,7 +185,7 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
     </aside>
     <main className="workspace" id="workspace" tabIndex={-1}>
       <header className="topbar">
-        <div className="compact-org">{organization}</div>
+        <div className="workspace-context"><span className="context-label">Sua organização</span><div className="compact-org">{organization}</div></div>
         <div className="top-actions">
           <ThemeButton dark={dark} toggleTheme={toggleTheme}/>
           <details className="account">
@@ -348,10 +349,18 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
 
   return <main className="login-shell">
     <section className="login-visual" aria-label="Acorde">
+      <img className="login-logo" src={inverseBrand} alt="Acorde"/>
       <div className="login-brand">
-        <img src={inverseBrand} alt="Acorde"/>
-        <p>Monitoramento e redução da pegada de carbono operacional.</p>
+        <span className="eyebrow">Gestão em sintonia</span>
+        <h2>Dados que orientam.<br/>Ações que transformam.</h2>
+        <p>Monitore fontes da pegada de carbono operacional e organize os próximos passos da sua equipe.</p>
+        <div className="login-pillars">
+          <div><Icon name="energy"/><span>Energia elétrica</span></div>
+          <div><Icon name="car"/><span>Mobilidade</span></div>
+          <div><Icon name="goals"/><span>Metas e ações</span></div>
+        </div>
       </div>
+      <p className="login-footnote">Clareza para acompanhar. Colaboração para agir.</p>
     </section>
     <section className="login-form-side">
       <div className="login-theme"><ThemeButton dark={dark} toggleTheme={toggleTheme}/></div>
