@@ -1,0 +1,33 @@
+{
+  "duracao": 88,
+  "fps": 60,
+  "cenas": {
+    "abertura": 0,
+    "solucao": 6.5,
+    "empresa": 13,
+    "membro": 18.5,
+    "web": 24,
+    "dashboard": 28,
+    "energia": 35.5,
+    "mobile": 44,
+    "trajeto": 49,
+    "historico": 57,
+    "metas": 62.5,
+    "acao": 73.5,
+    "fecho": 81.75
+  },
+  "gestos": {
+    "criarEmpresa": 3.61,
+    "cadastrarMembro": 3.78,
+    "entrarWeb": 2.51,
+    "salvarEnergia": 5.78,
+    "entrarMobile": 2.93,
+    "abrirTrajeto": 4.63,
+    "salvarTrajeto": 5.39,
+    "novaAcao": 2.82,
+    "atribuirAcao": 7.74,
+    "buscarAcao": 0.86,
+    "abrirAcao": 2.26,
+    "iniciarAcao": 5.1
+  }
+}
