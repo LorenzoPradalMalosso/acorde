@@ -107,11 +107,10 @@ Os RNFs documentados permanecem: desempenho, acessibilidade WCAG/eMAG, responsiv
     ├── planejamento/
     ├── prototipos/
     ├── requisitos/
-    ├── sprints/
     └── testes/
 ```
 
-Os diretórios `backend/`, `frontend/` e `mobile/` contêm a fundação técnica, autenticação, motor de carbono, registro de deslocamento, dashboard parcial e gestão operacional de metas/ações da versão 2.0. Há evidência automatizada de API no PostgreSQL e checks de build/lint/analyze; testes visuais em navegador e dispositivo, acessibilidade manual e RNFs continuam pendentes. Nenhum fator real foi aprovado; protótipos e validação de campo também não foram confirmados. Consulte o plano e as evidências antes de considerar uma fase aceita.
+Os diretórios `backend/`, `frontend/` e `mobile/` contêm a fundação técnica, autenticação, motor de carbono, registro de deslocamento, dashboard parcial e gestão operacional de metas/ações da versão 2.0. O [diagnóstico de testes](docs/testes/plano-testes.md), revisado em 10/12/2026 conforme o relatório da equipe, registra **homologação parcial**: 11 casos CT pendentes e 3 não executados, com resultados e anexos ainda incompletos. Há evidências anteriores de API em PostgreSQL, checks de build/lint/analyze e verificações específicas no Chrome; elas não concluem as jornadas integradas, Android/iOS, acessibilidade manual ou medições de desempenho/Green IT. Fontes reais e metodologia seguem sem aprovação em P-003; protótipos e validação de campo também não foram confirmados. Consulte o plano e as evidências antes de considerar uma fase aceita.
 
 ## Desenvolvimento local — Fase 1
 
@@ -144,6 +143,10 @@ Para analisar/iniciar o Flutter, use `cd mobile`, `flutter pub get`, `flutter an
 
 `.env.example` contém somente valores locais de desenvolvimento. Não use esses valores em ambientes compartilhados ou de produção. Consulte [`docs/planejamento/plano-implementacao.md`](docs/planejamento/plano-implementacao.md) e [`docs/testes/evidencias-fase-02.md`](docs/testes/evidencias-fase-02.md) para status, testes e limites de validação.
 
+## Entrega final
+
+O relatório final reúne os 14 casos de teste, as evidências disponíveis, o roteiro de demonstração e o checklist de homologação. A equipe registrou homologação parcial. [Relatório final de entrega](docs/testes/relatorio-final-entrega.md)
+
 ## Referências principais
 
 - [Arquitetura](docs/arquitetura/arquitetura.md)
@@ -152,7 +155,6 @@ Para analisar/iniciar o Flutter, use `cd mobile`, `flutter pub get`, `flutter an
 - [Cronograma](docs/planejamento/cronograma-6-semanas.md)
 - [Protótipos](docs/prototipos/README.md)
 - [Plano de testes](docs/testes/plano-testes.md)
-- [Relatório final de entrega e checklist](docs/testes/relatorio-final-entrega.md)
 - [Decisões](docs/decisoes.md)
 
 ---

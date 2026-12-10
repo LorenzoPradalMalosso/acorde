@@ -1,8 +1,34 @@
-# Iniciar o Acorde 2.0 para testes
+# Acessar ou iniciar o Acorde 2.0
 
-Este tutorial prepara o ambiente local e inicia API, Web e Mobile do MVP Acorde 2.0. A API usa fatores fictícios de teste em todas as organizações. O perfil `local-demo` carrega contas de exemplo em um banco local vazio.
+## Testar no ambiente hospedado
 
-## Pré-requisitos
+Abra o site e selecione **Entrar** com uma das contas de teste abaixo. O acesso pelo navegador funciona sem iniciar a API no seu computador. [Abrir o Acorde 2.0](https://acorde-one.vercel.app/)
+
+| E-mail | Perfil |
+|---|---|
+| `gestor@acorde.local` | Gestor |
+| `colaborador@acorde.local` | Colaborador |
+
+Use a senha de teste fornecida `admin12345678` para o ambiente hospedado. Para cadastrar uma nova organização e seu primeiro gestor, selecione **Cadastrar empresa** na tela de login.
+
+O aplicativo Mobile usa por padrão a API hospedada em `https://acorde-api.onrender.com`, a mesma usada pelo site. Para testar com as contas acima no aplicativo, execute `flutter pub get` e `flutter run` na pasta `mobile/`.
+
+## Login e sessão
+
+Na Web e no Mobile, informe o e-mail e a senha e selecione **Entrar**. Se a conta tiver vínculo com mais de uma organização e o aplicativo pedir uma escolha, selecione a organização em que deseja trabalhar.
+
+| Cliente | Comportamento da sessão |
+|---|---|
+| Web | Ao atualizar a página, a sessão válida é restaurada pelo cookie. Após expirar, a sessão exige novo login. |
+| Mobile | O token fica em memória. Após a expiração ou ao reiniciar o aplicativo, entre novamente. |
+
+A sessão dura 15 minutos a partir do login. Use **Sair** para encerrar a sessão e trocar de conta. [README principal](README.md#desenvolvimento-local--fase-1) · [Contrato de autenticação](docs/api/autenticacao-organizacoes.md#sessão-e-segurança)
+
+## Testar no ambiente local
+
+Para testar com o seu PostgreSQL e a sua API, siga as etapas abaixo. Em um banco vazio, `-DemoData` cria os gestores e colaboradores com os sufixos `-a` e `-b`. As letras identificam as duas organizações fictícias. Use a senha configurada em `ACORDE_DEMO_PASSWORD` no `.env` local. [Contas locais](#4-entrar-com-as-contas-de-demonstração-locais)
+
+### Pré-requisitos
 
 - Windows 10/11 e PowerShell
 - Git
@@ -11,7 +37,7 @@ Este tutorial prepara o ambiente local e inicia API, Web e Mobile do MVP Acorde 
 - Docker Desktop com Docker Compose, ou uma instalação PostgreSQL acessível
 - Flutter stable para executar o aplicativo Mobile
 
-## 1. Configurar o ambiente
+### 1. Configurar o ambiente
 
 Na raiz do repositório, crie o arquivo local de configuração:
 
@@ -20,9 +46,9 @@ Copy-Item .env.example .env
 ```
 
 O script da API gera uma chave JWT aleatória e salva somente no `.env`, que é ignorado pelo Git.
-O `.env` é a fonte de configuração do Compose e do `run-local.ps1`; o script aplica os valores do arquivo ao processo Java mesmo quando o terminal contém variáveis antigas. Se for usar as contas de demonstração, configure `ACORDE_DEMO_PASSWORD` e siga a seção 4 antes de iniciar a API.
+O Compose e o `run-local.ps1` usam o `.env`. O script aplica os valores do arquivo ao processo Java mesmo quando o terminal contém variáveis antigas. Se for usar as contas de demonstração, configure `ACORDE_DEMO_PASSWORD` conforme a seção 4 antes de iniciar a API.
 
-### Opção A: iniciar PostgreSQL pelo Docker Compose
+#### Opção A: iniciar PostgreSQL pelo Docker Compose
 
 ```powershell
 docker compose up -d postgres
@@ -38,11 +64,11 @@ O Compose publica o PostgreSQL na porta 5433 por padrão para evitar conflito co
 
 As variáveis `POSTGRES_*` inicializam o volume somente na primeira criação. Alterá-las depois não troca a senha gravada em um volume existente. Se a conexão falhar, confira se API e Compose usam o mesmo `.env` e se a porta publicada aponta para este container. Não remova o volume para corrigir credenciais: ajuste a senha no banco existente com uma conta administrativa.
 
-### Opção B: usar PostgreSQL já instalado
+#### Opção B: usar PostgreSQL já instalado
 
 Edite `DB_URL`, `DB_USERNAME` e `DB_PASSWORD` no `.env` com os dados do banco local. A conta precisa poder criar tabelas e índices no banco indicado. O script executa as migrations Flyway na inicialização.
 
-## 2. Iniciar a API
+### 2. Iniciar a API
 
 Em um terminal PowerShell na raiz:
 
@@ -50,9 +76,9 @@ Em um terminal PowerShell na raiz:
 .\backend\run-local.ps1
 ```
 
-Para iniciar com contas e fatores sintéticos, use `.\backend\run-local.ps1 -DemoData` conforme a seção 4. Execute apenas uma instância da API. O health check deve responder em <http://localhost:8080/api/health> com status `UP`. Para parar a API, pressione `Ctrl+C` nesse terminal.
+Para criar contas de demonstração em um banco vazio, use `.\backend\run-local.ps1 -DemoData` no lugar do comando acima, conforme a seção 4. A API carrega fatores fictícios de teste para a demonstração. Execute apenas uma instância da API. O health check deve responder em <http://localhost:8080/api/health> com status `UP`. Para parar a API, pressione `Ctrl+C` nesse terminal.
 
-## 3. Iniciar o frontend Web
+### 3. Iniciar o frontend Web
 
 Abra outro terminal na raiz:
 
@@ -62,9 +88,9 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço exibido pelo Vite, normalmente <http://localhost:5173>. O Vite encaminha as chamadas `/api` para a API local.
+Abra o endereço exibido pelo Vite, normalmente <http://localhost:5173>. Por padrão, o Vite encaminha as chamadas `/api` para `http://localhost:8080`. Se a API estiver em outro endereço, configure `VITE_API_PROXY_TARGET` antes de iniciar o Vite.
 
-## 4. Carregar contas fictícias de teste
+### 4. Entrar com as contas de demonstração locais
 
 O perfil de demonstração cria duas organizações, cada uma com um gestor e um colaborador, se as tabelas de organizações, usuários e membros estiverem vazias. A API carrega o lote de fatores fictícios `DEMO-ACADEMICA-2` durante a inicialização, inclusive em bancos já populados.
 
@@ -80,7 +106,7 @@ Preencha `ACORDE_DEMO_PASSWORD` no `.env` e salve. Se iniciou a API sem dados de
 .\backend\run-local.ps1 -DemoData
 ```
 
-Contas disponíveis (todas usam a senha configurada localmente):
+Após a primeira carga em um banco vazio, entre com um dos e-mails abaixo e a senha que você definiu em `ACORDE_DEMO_PASSWORD`. Em um banco que já contém organizações, usuários ou membros, use as contas existentes ou configure um banco vazio separado para a demonstração. Alterar a variável no `.env` não redefine as senhas das contas já criadas.
 
 | Organização | E-mail | Perfil |
 |---|---|---|
@@ -89,45 +115,56 @@ Contas disponíveis (todas usam a senha configurada localmente):
 | Demonstração B | `gestor-b@acorde.local` | GESTOR |
 | Demonstração B | `colaborador-b@acorde.local` | COLABORADOR |
 
-Teste o isolamento entrando como gestor A e consultando a organização B; a API deve negar o acesso. O colaborador não deve conseguir listar ou alterar papéis de membros.
+Use o gestor A para registrar energia e o colaborador A para registrar deslocamento ou atualizar ações atribuídas. Use as contas da organização B para conferir o isolamento entre organizações.
 
-### Conferir os cálculos da demonstração
+#### Conferir os cálculos da demonstração
 
 Use um banco local dedicado ao teste, por exemplo `DB_URL=jdbc:postgresql://localhost:5433/acorde_demo`. Ao iniciar a API, confirme no log o perfil `local-demo` caso queira usar as contas de exemplo.
 
 1. Na Web, entre como `gestor-a@acorde.local` e registre **100 kWh** em Energia elétrica. Use a região `BR-SP` e um período contido entre 01/01/2020 e 31/12/2030. O resultado sintético esperado é **10 kg CO₂e**.
-2. Entre como `colaborador-a@acorde.local` e registre o deslocamento uma vez. Na Web, use **Registrar deslocamento** no menu lateral. No Mobile, use **Registros → Registrar deslocamento**. Informe **20 km** de ida e volta durante **5 dias**, com a mesma região e período. O resultado sintético esperado é **5 kg CO₂e**.
+2. Entre como `colaborador-a@acorde.local` e registre o deslocamento uma vez. Na Web, use **Registrar deslocamento** no menu lateral. No Mobile, use **Registros → Registrar deslocamento**. Selecione **Ônibus** e informe **20 km** de ida e volta durante **5 dias**, com a mesma região e período. O resultado sintético esperado é **5 kg CO₂e**.
 3. Na Web, selecione **Todo o período** no Dashboard e clique em **Atualizar**. Com apenas esses dois registros válidos na organização, o total será **15 kg CO₂e**.
 
 Na Web, abra **Histórico** e selecione **Todos**, **Mobilidade** ou **Energia elétrica**. A opção **Somente pendentes** funciona com qualquer fonte.
 
 Após a disponibilização de um fator compatível, abra **Histórico → Ver revisões → Recalcular estimativa** na Web ou use **Recalcular estimativa** no cartão do registro pendente no Mobile. O botão aparece para quem registrou a atividade e tem o perfil autorizado. O recálculo conserva o registro original e adiciona uma revisão ao histórico. Sem fator compatível para todo o período, o registro segue pendente.
 
-### Acompanhar ações atribuídas
+#### Acompanhar ações atribuídas
 
 Na Web, entre como gestor e abra **Metas e ações → Ações → Nova ação**. Vincule uma meta e escolha o colaborador responsável. Com a conta desse colaborador, abra **Minhas ações** na Web e use **Iniciar** e depois **Concluir**. A ação fica na aba **Concluídas**. O gestor pode consultar o andamento em **Metas e ações**.
 
-## 5. Iniciar o Mobile Flutter
+### 5. Iniciar o Mobile conectado à API local
 
-Em outro terminal:
+Em outro terminal, instale as dependências:
 
 ```powershell
 cd mobile
 flutter pub get
-flutter run
 ```
 
-O Android Emulator usa `http://10.0.2.2:8080`; o iOS Simulator usa `http://localhost:8080`. Para um dispositivo físico, informe o endereço do computador:
+Para usar a API local no Android Emulator, execute:
+
+```powershell
+flutter run --dart-define=ACORDE_API_URL=http://10.0.2.2:8080
+```
+
+No iOS Simulator, execute:
+
+```powershell
+flutter run --dart-define=ACORDE_API_URL=http://localhost:8080
+```
+
+Para um dispositivo físico, informe o endereço do computador:
 
 ```powershell
 flutter run --dart-define=ACORDE_API_URL=http://192.168.1.10:8080
 ```
 
-Troque o endereço pelo IP local correto. O dispositivo e o computador precisam estar na mesma rede. HTTP está liberado apenas para desenvolvimento local; ambientes publicados devem usar HTTPS.
+Troque o endereço pelo IP local correto. O dispositivo e o computador precisam estar na mesma rede. Sem `ACORDE_API_URL`, o Mobile usa a API hospedada. Para a demonstração local, use HTTP em Android debug ou em destinos locais permitidos no iOS. Ambientes publicados usam HTTPS.
 
 Na barra superior do app, o botão de tema alterna entre claro e escuro. O tema é mantido enquanto o app está aberto.
 
-## 6. Executar as verificações
+### 6. Executar as verificações
 
 Suíte backend (Docker é necessário; o script cria um PostgreSQL efêmero sem volume, aplica migrations e o remove ao terminar):
 
@@ -155,7 +192,7 @@ flutter build apk --no-pub
 
 Sem as variáveis de keystore de distribuição, o APK de release usa assinatura debug e serve apenas para demonstração local. Consulte [`mobile/README.md`](mobile/README.md) para configurar assinatura externa sem versionar segredos.
 
-## Encerrar
+### Encerrar o ambiente local
 
 Pare API, Vite e Flutter com `Ctrl+C` nos respectivos terminais. Para parar o PostgreSQL iniciado por Compose, mantendo os dados do volume:
 

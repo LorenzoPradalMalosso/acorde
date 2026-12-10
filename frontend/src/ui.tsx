@@ -22,6 +22,9 @@ const symbols = {
   refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 11-1l3 6M4 12l3 6a7 7 0 0 0 11-1"/></>,
   filter: <path d="M4 6h16M7 12h10m-7 6h4"/>,
   exit: <><path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/></>,
+  accessibility: <><circle cx="12" cy="5.5" r="1.5"/><path d="M5 9.5h14M12 9.5v4.5m0 0-3 6m3-6 3 6"/></>,
+  close: <path d="M6 6l12 12M18 6 6 18"/>,
+  external: <><path d="M14 5h5v5m0-5-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></>,
 }
 
 export type IconName = keyof typeof symbols

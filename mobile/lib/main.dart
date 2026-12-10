@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'accessibility.dart';
 import 'theme/acorde_colors.dart';
 import 'theme/acorde_theme.dart';
 
@@ -21,17 +22,40 @@ class AcordeApp extends StatefulWidget {
 
 class _AcordeAppState extends State<AcordeApp> {
   bool _darkMode = false;
+  AcordeAccessibilityPrefs _a11y = const AcordeAccessibilityPrefs();
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Acorde 2.0',
-    theme: acordeTheme(Brightness.light),
-    darkTheme: acordeTheme(Brightness.dark),
+    theme: acordeTheme(
+      Brightness.light,
+      highContrast: _a11y.highContrast,
+      readingSpacing: _a11y.readingSpacing,
+    ),
+    darkTheme: acordeTheme(
+      Brightness.dark,
+      highContrast: _a11y.highContrast,
+      readingSpacing: _a11y.readingSpacing,
+    ),
     themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,
+    builder: (context, child) {
+      final media = MediaQuery.of(context);
+      final scaled = media.textScaler.scale(1.0) * _a11y.fontScale;
+      return MediaQuery(
+        data: media.copyWith(
+          textScaler: TextScaler.linear(scaled),
+          disableAnimations: media.disableAnimations || _a11y.reduceMotion,
+          highContrast: media.highContrast || _a11y.highContrast,
+        ),
+        child: child!,
+      );
+    },
     home: AuthenticationScreen(
       isDark: _darkMode,
       onToggleTheme: () => setState(() => _darkMode = !_darkMode),
+      a11y: _a11y,
+      onUpdateA11y: (next) => setState(() => _a11y = next),
     ),
   );
 }
@@ -40,11 +64,15 @@ class AuthenticationScreen extends StatefulWidget {
   const AuthenticationScreen({
     required this.isDark,
     required this.onToggleTheme,
+    required this.a11y,
+    required this.onUpdateA11y,
     super.key,
   });
 
   final bool isDark;
   final VoidCallback onToggleTheme;
+  final AcordeAccessibilityPrefs a11y;
+  final ValueChanged<AcordeAccessibilityPrefs> onUpdateA11y;
 
   @override
   State<AuthenticationScreen> createState() => _AuthenticationScreenState();

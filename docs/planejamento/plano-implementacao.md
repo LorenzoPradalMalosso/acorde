@@ -3,7 +3,7 @@
 **Fase atual:** 08 — Auditoria e integração (fases 05–07 implementadas; validações manuais/produção ainda pendentes)  
 **Versão:** Acorde 2.0  
 **Estado do repositório:** base técnica, auth, motor V3, clientes Mobile/Web, dashboard e metas/ações implementados; auditoria final em andamento  
-**Última revisão:** 8 de dezembro de 2026
+**Última revisão:** 10 de dezembro de 2026 (diagnóstico de testes)
 
 **Refinamento visual de 08/12/2026:** D-026 aplica uma direção corporativa à Web e ao Mobile na branch local `feat/refinamento-visual-web-mobile`, criada a partir de `feat/cadastro-membros` com working tree limpo. Ver [direção visual](../prototipos/direcao-visual.md) e [evidências e pendências específicas](../testes/evidencias-refinamento-visual.md). Esta fatia de apresentação não encerra gates acadêmicos, metodológicos ou de dispositivo das fases abaixo.
 
@@ -183,6 +183,9 @@ Cada item recebe estado `[ ] planejado`, `[x] concluído com evidência` ou `[!]
 
 **Requisitos:** RF-v2-01–09 e RNF01–06. **Dependências:** integração das fases anteriores; iniciar testes de regressão durante cada fase.
 
+**Diagnóstico documental de 10/12/2026:** o relatório de prática e diagnóstico fornecido pela equipe registra homologação parcial, com CT-01 a CT-10/CT-13 pendentes e CT-11/CT-12/CT-14 não executados. A data de execução e os anexos/resultados ainda precisam ser preenchidos. Ver [matriz CT, correspondência oficial de requisitos e divergências do roteiro](../testes/plano-testes.md). Os checks históricos abaixo não aprovam automaticamente esses casos; capturas e verificações específicas já documentadas são preservadas com seus limites. Esta revisão não reexecutou testes.
+
+- [ ] Completar os resultados e anexos CT-01 a CT-14, corrigindo a associação aos RFs e a expectativa de sessão Web conforme D-021.
 - [x] Auditar rastro atividade → fator → cálculo → dashboard por snapshots e filtros de revisão vigente.
 - [x] Revisar escopo organizacional/papéis contra os testes de integração; suíte cobre isolamento cross-org, dashboard, ações e transições. O script de teste agora desativa `DEBUG` durante a suíte e trata avisos nativos do Maven sem falso erro.
 - [x] Executar 22 testes PostgreSQL, Web lint/build, Flutter analyze/widget test e APK Android; Docker build e stack isolado aplicam migrations V1–V4 e passam smoke HTTP.

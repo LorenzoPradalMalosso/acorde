@@ -254,4 +254,68 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'accessibility preferences dialog updates text scale, motion and contrast',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(const AcordeApp());
+
+      await tester.tap(find.byTooltip('Acessibilidade'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Acessibilidade'), findsOneWidget);
+      expect(find.text('Tamanho do texto'), findsOneWidget);
+
+      await tester.tap(find.text('Grande (115%)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alto contraste'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reduzir animações'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Espaçamento de leitura'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Fechar'));
+      await tester.pumpAndSettle();
+
+      final media = MediaQuery.of(
+        tester.element(find.text('Entre na sua conta')),
+      );
+      expect(media.textScaler.scale(10), closeTo(11.5, 0.01));
+      expect(media.disableAnimations, isTrue);
+      expect(media.highContrast, isTrue);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Acessibilidade'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restaurar padrão'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Fechar'));
+      await tester.pumpAndSettle();
+
+      final resetMedia = MediaQuery.of(
+        tester.element(find.text('Entre na sua conta')),
+      );
+      expect(resetMedia.textScaler.scale(10), closeTo(10.0, 0.01));
+      expect(resetMedia.highContrast, isFalse);
+    },
+  );
+
+  testWidgets('meets Flutter accessibility guidelines on sign-in screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final handle = tester.ensureSemantics();
+    addTearDown(handle.dispose);
+
+    await tester.pumpWidget(const AcordeApp());
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+  });
 }

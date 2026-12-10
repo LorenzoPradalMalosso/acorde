@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { ConfirmDialog } from './accessibility'
 import { errorMessage, jsonBody, readJson } from './api'
 import type { Action, Goal, Member, Request } from './api'
 import { Empty, Icon, Info, PageHeading, Status } from './ui'
@@ -22,6 +23,7 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
   const [form, setForm] = useState<{ type: View; goal?: string; editGoal?: Goal; editAction?: Action } | null>(null)
   const [updating, setUpdating] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState<{ type: View; id: string; label: string } | null>(null)
   const [collapsedGoals, setCollapsedGoals] = useState<Set<string>>(() => new Set())
   const goals = data?.goals ?? []
   const actions = data?.actions ?? []
@@ -42,16 +44,16 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
   }
 
   async function remove(type: View, id: string) {
-    const prompt = type === 'goals' ? 'Excluir esta meta e suas ações vinculadas?' : 'Excluir esta ação?'
-    if (!window.confirm(prompt)) return
     setUpdating(true)
     setUpdateError(null)
     try {
       const response = await request(`/${type}/${id}`, { method: 'DELETE' })
       if (!response.ok) await readJson(response)
+      setConfirmRemove(null)
       onSuccess(type === 'goals' ? 'Meta excluída.' : 'Ação excluída.')
     } catch (reason) {
       setUpdateError(errorMessage(reason))
+      setConfirmRemove(null)
     } finally {
       setUpdating(false)
     }
@@ -63,8 +65,8 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
     const subtitle = [showGoal && goal && sourceName(goal.category), member?.name ?? 'Responsável removido'].filter(Boolean).join(' · ')
     return <ActionRow action={action} key={action.id} subtitle={subtitle}>
       <StateSelect label={`Estado de ${action.title}`} options={actionStates} value={action.state} disabled={updating || loading} update={(value) => void updateState('actions', action.id, value)}/>
-      <button className="secondary-button" disabled={updating} onClick={() => setForm({ type: 'actions', editAction: action })}>Editar</button>
-      <button className="secondary-button" disabled={updating} onClick={() => void remove('actions', action.id)}>Excluir</button>
+      <button className="secondary-button" aria-label={`Editar ação ${action.title}`} disabled={updating} onClick={() => setForm({ type: 'actions', editAction: action })}>Editar</button>
+      <button className="secondary-button" aria-label={`Excluir ação ${action.title}`} disabled={updating} onClick={() => setConfirmRemove({ type: 'actions', id: action.id, label: `Excluir a ação "${action.title}"?` })}>Excluir</button>
     </ActionRow>
   }
 
@@ -79,7 +81,7 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
 
   return <>
     <PageHeading title="Metas e ações" description="Defina metas de redução e acompanhe ações da organização.">
-      <button className="secondary-button" onClick={onRefresh} disabled={loading} aria-label="Atualizar metas e ações"><Icon name="refresh"/></button>
+      <button className="secondary-button" onClick={onRefresh} disabled={loading} aria-label="Atualizar metas e ações"><Icon name="refresh"/>Atualizar</button>
       <button className="primary-button" onClick={() => setForm({ type: view })} disabled={view === 'actions' && !canAssign}>
         <Icon name="plus"/>{view === 'goals' ? 'Nova meta' : 'Nova ação'}
       </button>
@@ -116,8 +118,8 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
               <div className="goal-details-heading">
                 <p>Base: {formatNumber(goal.baseValueKgCo2e)} kg CO₂e · {formatDate(goal.basePeriodStart)} a {formatDate(goal.basePeriodEnd)}</p>
                 <StateSelect label={`Estado da meta de ${name}, prazo ${dueDate}`} options={goalStates} value={goal.state} disabled={updating || loading} update={(value) => void updateState('goals', goal.id, value)}/>
-                <button className="secondary-button" disabled={updating} onClick={() => setForm({ type: 'goals', editGoal: goal })}>Editar meta</button>
-                <button className="secondary-button" disabled={updating} onClick={() => void remove('goals', goal.id)}>Excluir meta</button>
+                <button className="secondary-button" aria-label={`Editar meta de ${name}, prazo ${dueDate}`} disabled={updating} onClick={() => setForm({ type: 'goals', editGoal: goal })}>Editar meta</button>
+                <button className="secondary-button" aria-label={`Excluir meta de ${name}, prazo ${dueDate}`} disabled={updating} onClick={() => setConfirmRemove({ type: 'goals', id: goal.id, label: `Excluir a meta de ${name} (prazo ${dueDate}) e suas ações vinculadas?` })}>Excluir meta</button>
               </div>
               <div className="goal-progress">
                 <div><strong>Progresso ambiental</strong><span>Indisponível</span></div>
@@ -146,6 +148,15 @@ export function GoalsActionsPage({ request, data, loading, error, onRefresh, onS
       setForm(null)
       onSuccess(message)
     }}/>}
+    <ConfirmDialog
+      open={confirmRemove !== null}
+      title={confirmRemove?.type === 'goals' ? 'Excluir meta' : 'Excluir ação'}
+      message={confirmRemove?.label ?? ''}
+      confirmLabel="Excluir"
+      busy={updating}
+      onCancel={() => setConfirmRemove(null)}
+      onConfirm={() => confirmRemove && void remove(confirmRemove.type, confirmRemove.id)}
+    />
   </>
 }
 
@@ -262,7 +273,11 @@ function PlanDialog({ type, selectedGoal, editGoal, editAction, goals, members, 
   const isGoal = type === 'goals'
   const editedId = isGoal ? editGoal?.id : editAction?.id
 
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialog.current?.showModal()
+    return () => { requestAnimationFrame(() => previousFocus?.focus()) }
+  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
