@@ -1,0 +1,421 @@
+@import "./acorde.css";
+
+:root {
+  --sombra: color-mix(in srgb, var(--acorde-primary) 34%, #060908);
+  --estudio: color-mix(in srgb, var(--acorde-primary) 28%, #070a09);
+  --prata: color-mix(
+    in srgb,
+    var(--acorde-primary) 11%,
+    var(--acorde-background)
+  );
+  --linha-clara: color-mix(in srgb, var(--acorde-primary) 17%, transparent);
+}
+
+* {
+  box-sizing: border-box;
+}
+.filme {
+  overflow: hidden;
+  color: var(--acorde-foreground);
+  background: var(--estudio);
+  font-family: var(--acorde-font-body);
+  font-feature-settings: "tnum", "ss01";
+  isolation: isolate;
+}
+.estudio {
+  background: radial-gradient(
+    ellipse at 73% 28%,
+    #1c4237 0%,
+    #112720 30%,
+    var(--estudio) 69%
+  );
+  color: var(--acorde-background);
+}
+.papel {
+  background: radial-gradient(
+    ellipse at 73% 35%,
+    white 0%,
+    var(--acorde-background) 48%,
+    var(--prata) 100%
+  );
+}
+.hortelã {
+  background: radial-gradient(
+    ellipse at 34% 39%,
+    var(--acorde-background) 1%,
+    var(--acorde-accent-soft) 43%,
+    color-mix(in srgb, var(--acorde-accent-soft) 74%, var(--acorde-accent)) 100%
+  );
+}
+.ambiente {
+  overflow: hidden;
+}
+.titulo-mascara {
+  position: absolute;
+  overflow: hidden;
+  padding-bottom: 18px;
+  z-index: 2;
+}
+.titulo {
+  font-family: var(--acorde-font-heading);
+  font-size: 91px;
+  font-weight: 700;
+  line-height: 1.01;
+  letter-spacing: -0.055em;
+  margin: 0;
+  white-space: nowrap;
+}
+.titulo em {
+  font-style: normal;
+  color: var(--acorde-primary-600);
+}
+.estudio .titulo em {
+  color: var(--acorde-accent);
+}
+.titulo-abertura .titulo {
+  font-size: 122px;
+  font-weight: 700;
+  line-height: 0.99;
+}
+.titulo-retrato .titulo {
+  font-size: 106px;
+}
+.titulo-impacto .titulo {
+  font-size: 104px;
+}
+.texto-editorial {
+  position: absolute;
+  margin: 0;
+  color: var(--acorde-accent-soft);
+  font-size: 36px;
+  line-height: 1.48;
+  font-weight: 450;
+  letter-spacing: -0.032em;
+}
+.marca-abertura {
+  position: absolute;
+  left: 100px;
+  top: 198px;
+  width: 365px;
+}
+.marcas-roteiro {
+  position: absolute;
+  left: 112px;
+  top: 704px;
+  width: 690px;
+  height: 16px;
+  border-bottom: 1px solid #7fd8b057;
+  background: repeating-linear-gradient(
+    90deg,
+    #7fd8b04e 0 1px,
+    transparent 1px 23px
+  );
+  mask-image: linear-gradient(90deg, black 42%, transparent);
+}
+.linha-acesso {
+  position: absolute;
+  transform-origin: left;
+  width: 662px;
+  height: 10px;
+  background: repeating-linear-gradient(
+    90deg,
+    #1f6b5847 0 1px,
+    transparent 1px 22px
+  );
+  border-bottom: 1px solid #1f6b5840;
+}
+.linha-acesso.clara {
+  background: repeating-linear-gradient(
+    90deg,
+    #7fd8b060 0 1px,
+    transparent 1px 22px
+  );
+  border-color: #7fd8b060;
+}
+.ficha-cadastro {
+  border-radius: 17px;
+  box-shadow:
+    0 0 0 1px #ddeae44f,
+    0 21px 42px #060e0b76;
+  background: var(--acorde-background);
+}
+.contorno-campo {
+  position: absolute;
+  border: 2px solid var(--acorde-primary-600);
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px #7fd8b067;
+  pointer-events: none;
+}
+.sobretitulo {
+  position: absolute;
+  font-size: 19px;
+  letter-spacing: 0.18em;
+  font-weight: 620;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  z-index: 2;
+}
+.sobretitulo::before {
+  content: "";
+  width: 32px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.origem-dados {
+  position: absolute;
+  left: 110px;
+  bottom: 59px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+  font-weight: 570;
+  color: var(--acorde-primary);
+}
+.origem-dados span {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.origem-dados.claro {
+  color: var(--acorde-accent-soft);
+}
+.enquadramento {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.desktop {
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 1px #0f3d3433,
+    0 21px 36px -7px #0f3d3425,
+    0 52px 124px -25px #0f3d343f;
+}
+.desktop-interior {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--acorde-background);
+}
+.tela {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+}
+.recorte {
+  position: absolute;
+  overflow: hidden;
+}
+.aparelho {
+  isolation: isolate;
+  border-radius: 33px;
+  box-shadow:
+    0 0 0 2px #224239,
+    0 0 0 12px #152b24,
+    0 0 0 13px #9cbbb0,
+    0 32px 42px 5px #0e282949,
+    0 71px 98px 7px #102c2350;
+}
+.aparelho::before {
+  position: absolute;
+  z-index: -1;
+  inset: -14px;
+  border-radius: 47px;
+  content: "";
+  border: 3px solid transparent;
+  background: linear-gradient(
+      137deg,
+      #c4d9d2,
+      #536a5f 19%,
+      #1b362f 39%,
+      #35554a 70%,
+      #abbfb8 96%
+    )
+    border-box;
+}
+.aparelho-interior {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--acorde-background);
+}
+.cursor {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px #07100c42);
+}
+.pulso {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transform: translate(-50%, -50%);
+  border-radius: 99px;
+  border: 1.6px solid var(--acorde-primary-600);
+}
+.toque {
+  position: absolute;
+  z-index: 5;
+  width: 54px;
+  height: 54px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: #e8f6f03b;
+  border: 1.5px solid var(--acorde-accent);
+  pointer-events: none;
+}
+.marca {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  left: 50%;
+  top: 50%;
+  translate: -50% -51%;
+  z-index: 2;
+}
+.marca img {
+  width: 661px;
+  margin-right: -91px;
+}
+.marca p {
+  margin: 8px 0 0;
+  color: var(--acorde-accent-soft);
+  font-size: 38px;
+  letter-spacing: -0.045em;
+  font-weight: 520;
+}
+.sulco {
+  width: 1540px;
+  height: 1px;
+  background: var(--linha-clara);
+  position: absolute;
+  left: 110px;
+}
+.foco-valor {
+  position: absolute;
+  color: var(--acorde-background);
+  font-family: var(--acorde-font-heading);
+  font-weight: 680;
+  font-size: 130px;
+  line-height: 0.88;
+  letter-spacing: -0.085em;
+}
+.foco-valor small {
+  font-family: var(--acorde-font-body);
+  display: block;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin: 25px 0;
+  font-weight: 530;
+  color: var(--acorde-accent-soft);
+}
+.foco-valor.fundo-claro,
+.foco-valor.fundo-claro small {
+  color: var(--acorde-primary);
+}
+.grão {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url("../public/marca/fibra.png") repeat;
+  mix-blend-mode: soft-light;
+  opacity: 0.22;
+}
+.campo-trajeto {
+  position: absolute;
+  background: linear-gradient(90deg, transparent, #1f6b5833 68%, #1f6b5855);
+  left: 108px;
+  top: 516px;
+  width: 835px;
+  height: 1px;
+}
+.campo-trajeto i {
+  position: absolute;
+  width: 1px;
+  bottom: 0;
+  background: #1f6b5830;
+}
+
+.faixa-dados {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 115px;
+  background: linear-gradient(0deg, #f7faf8 8%, #f7faf8f2 40%, #f7faf800 100%);
+}
+.faixa-dados.escura {
+  height: 94px;
+  background: linear-gradient(
+    0deg,
+    var(--estudio) 6%,
+    #0b1915ee 44%,
+    #0b191500
+  );
+}
+.faixa-dados .origem-dados {
+  bottom: 39px;
+}
+.ficha-historico,
+.ficha-acao {
+  box-shadow:
+    0 0 0 1px #0f3d3420,
+    0 28px 68px #0f3d3431;
+  border-radius: 15px;
+  background: var(--acorde-background);
+}
+.halo-responsavel {
+  position: absolute;
+  border: 2px solid var(--acorde-primary-600);
+  border-radius: 11px;
+  box-shadow: 0 0 0 4px #7fd8b06b;
+}
+.trilho-transferencia {
+  position: absolute;
+  height: 2px;
+  width: 757px;
+  right: 0;
+  bottom: 89px;
+  background: linear-gradient(90deg, transparent, var(--acorde-accent) 92%);
+  transform-origin: left;
+}
+.regua-equipe {
+  position: absolute;
+  bottom: 160px;
+  left: 110px;
+  width: 962px;
+  height: 14px;
+  transform-origin: left;
+  border-bottom: 1px solid #1f6b5840;
+  background: repeating-linear-gradient(
+    90deg,
+    #1f6b5860 0 1px,
+    transparent 1px 24px
+  );
+  opacity: 0.72;
+}
+.ficha-graficos {
+  border-radius: 15px;
+  box-shadow: 0 22px 59px #0f3d341b;
+}
+.janela-graficos {
+  position: absolute;
+  inset: 230px 0 0;
+  background: radial-gradient(
+    ellipse at 73% 7%,
+    white 0%,
+    var(--acorde-background) 52%,
+    var(--prata) 150%
+  );
+}
