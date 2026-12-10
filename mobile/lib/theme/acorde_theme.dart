@@ -2,26 +2,47 @@ import 'package:flutter/material.dart';
 
 import 'acorde_colors.dart';
 
-ThemeData acordeTheme(Brightness brightness) {
+ThemeData acordeTheme(
+  Brightness brightness, {
+  bool highContrast = false,
+  bool readingSpacing = false,
+}) {
   final dark = brightness == Brightness.dark;
-  final canvas = dark ? AcordeColors.preto : AcordeColors.offWhite;
-  final surface = dark
-      ? Color.lerp(AcordeColors.preto, AcordeColors.verdeProfundo, .25)!
-      : AcordeColors.branco;
-  final foreground = dark ? AcordeColors.offWhite : AcordeColors.grafite;
-  final muted = dark ? AcordeColors.borda : AcordeColors.cinza;
-  final border = dark
-      ? Color.lerp(AcordeColors.preto, AcordeColors.borda, .28)!
-      : AcordeColors.borda;
+  final canvas = highContrast
+      ? (dark ? const Color(0xFF000000) : AcordeColors.branco)
+      : (dark ? AcordeColors.preto : AcordeColors.offWhite);
+  final surface = highContrast
+      ? (dark ? const Color(0xFF0A1210) : AcordeColors.branco)
+      : (dark
+            ? Color.lerp(AcordeColors.preto, AcordeColors.verdeProfundo, .25)!
+            : AcordeColors.branco);
+  final foreground = highContrast
+      ? (dark ? AcordeColors.branco : const Color(0xFF000000))
+      : (dark ? AcordeColors.offWhite : AcordeColors.grafite);
+  final muted = highContrast
+      ? (dark ? AcordeColors.offWhite : AcordeColors.grafite)
+      : (dark ? AcordeColors.borda : AcordeColors.cinza);
+  final border = highContrast
+      ? (dark ? AcordeColors.menta : AcordeColors.verdeProfundo)
+      : (dark
+            ? Color.lerp(AcordeColors.preto, AcordeColors.borda, .28)!
+            : AcordeColors.borda);
+  final outlineColor = highContrast
+      ? (dark ? AcordeColors.branco : const Color(0xFF000000))
+      : (dark ? AcordeColors.borda : AcordeColors.cinza);
   final scheme =
       ColorScheme.fromSeed(
         seedColor: AcordeColors.verdeProfundo,
         brightness: brightness,
       ).copyWith(
         primary: dark ? AcordeColors.menta : AcordeColors.verdeProfundo,
-        onPrimary: dark ? AcordeColors.verdeProfundo : AcordeColors.branco,
+        onPrimary: dark
+            ? (highContrast ? const Color(0xFF000000) : AcordeColors.verdeProfundo)
+            : AcordeColors.branco,
         secondary: dark ? AcordeColors.menta : AcordeColors.verdeMedio,
-        onSecondary: dark ? AcordeColors.verdeProfundo : AcordeColors.branco,
+        onSecondary: dark
+            ? (highContrast ? const Color(0xFF000000) : AcordeColors.verdeProfundo)
+            : AcordeColors.branco,
         surface: surface,
         onSurface: foreground,
         onSurfaceVariant: muted,
@@ -40,7 +61,7 @@ ThemeData acordeTheme(Brightness brightness) {
         onSecondaryContainer: dark
             ? AcordeColors.offWhite
             : AcordeColors.verdeProfundo,
-        outline: dark ? AcordeColors.borda : AcordeColors.cinza,
+        outline: outlineColor,
         outlineVariant: border,
         error: dark ? AcordeColors.erroFundo : AcordeColors.erroTexto,
         onError: dark ? AcordeColors.erroTexto : AcordeColors.branco,
@@ -52,18 +73,20 @@ ThemeData acordeTheme(Brightness brightness) {
     fontFamily: 'Inter',
     materialTapTargetSize: MaterialTapTargetSize.padded,
   );
+  final lineScale = readingSpacing ? 1.75 : 1.55;
+  final letterStep = readingSpacing ? 0.4 : 0.0;
   final heading = TextStyle(
     color: foreground,
     fontFamily: 'Manrope',
     fontWeight: FontWeight.w700,
     fontVariations: [FontVariation.weight(700)],
-    letterSpacing: -.4,
-    height: 1.25,
+    letterSpacing: readingSpacing ? 0.2 : -.4,
+    height: readingSpacing ? 1.4 : 1.25,
   );
   const controlRadius = BorderRadius.all(Radius.circular(10));
   final outline = OutlineInputBorder(
     borderRadius: controlRadius,
-    borderSide: BorderSide(color: scheme.outline),
+    borderSide: BorderSide(color: scheme.outline, width: highContrast ? 2 : 1),
   );
   final buttonStyle = ButtonStyle(
     minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
@@ -98,9 +121,19 @@ ThemeData acordeTheme(Brightness brightness) {
       headlineSmall: heading.copyWith(fontSize: 24),
       titleLarge: heading.copyWith(fontSize: 20),
       titleMedium: heading.copyWith(fontSize: 16),
-      bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.6),
-      bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.55),
-      bodySmall: base.textTheme.bodySmall?.copyWith(color: muted, height: 1.5),
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(
+        height: readingSpacing ? 1.75 : 1.6,
+        letterSpacing: letterStep,
+      ),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(
+        height: lineScale,
+        letterSpacing: letterStep,
+      ),
+      bodySmall: base.textTheme.bodySmall?.copyWith(
+        color: muted,
+        height: readingSpacing ? 1.7 : 1.5,
+        letterSpacing: letterStep,
+      ),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
@@ -135,7 +168,7 @@ ThemeData acordeTheme(Brightness brightness) {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: border),
+        side: BorderSide(color: border, width: highContrast ? 2 : 1),
       ),
     ),
     dividerTheme: DividerThemeData(color: border, thickness: 1, space: 32),

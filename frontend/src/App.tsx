@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { AccessibilityButton, AccessibilityProvider } from './accessibility'
+import { useAccessibility } from './accessibilityContext'
 import { api, errorMessage, jsonBody, readJson } from './api'
 import type { Action, Activity, ApiError, Goal, Member, Membership, Request, Session } from './api'
 import { ActivityEntryPage, FactorsPage, RecordsPage } from './CarbonPages'
@@ -67,15 +69,20 @@ export default function App() {
     </div>
   </div></main>
 
-  return session
-    ? <Workspace key={session.profile.memberId} session={session} closeSession={closeSession} dark={dark} toggleTheme={toggleTheme}/>
-    : <Login onLogin={setSession} expired={expired} dark={dark} toggleTheme={toggleTheme}/>
+  return (
+    <AccessibilityProvider>
+      {session
+        ? <Workspace key={session.profile.memberId} session={session} closeSession={closeSession} dark={dark} toggleTheme={toggleTheme}/>
+        : <Login onLogin={setSession} expired={expired} dark={dark} toggleTheme={toggleTheme}/>}
+    </AccessibilityProvider>
+  )
 }
 
 function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   session: Session
   closeSession: (expired: boolean) => void
 }) {
+  const { openDialog, announce } = useAccessibility()
   const profile = session.profile
   const isManager = profile.role === 'GESTOR'
   const membersPath = `/organizations/${profile.organizationId}/members`
@@ -84,7 +91,10 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   const [recordSource, setRecordSource] = useState<SourceFilter>('all')
   const [period, setPeriod] = useState<PeriodFilter>('all')
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const content = useRef<HTMLDivElement>(null)
+  const accountRef = useRef<HTMLDivElement>(null)
+  const accountButtonRef = useRef<HTMLButtonElement>(null)
   const focusHeading = useRef(false)
   const endingSession = useRef(false)
 
@@ -108,11 +118,33 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   }, [closeSession, session.expiresAt])
 
   useEffect(() => {
+    const label = navigation.find((item) => item.id === section)?.label ?? 'Espaço de trabalho'
+    document.title = `${label} — Acorde 2.0`
     if (!focusHeading.current) return
     content.current?.querySelector('h1')?.focus()
     window.scrollTo({ top: 0 })
+    announce(`Página ${label} exibida.`)
     focusHeading.current = false
-  }, [section])
+  }, [announce, section])
+
+  useEffect(() => {
+    if (!accountMenuOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (accountRef.current && !accountRef.current.contains(event.target as Node)) setAccountMenuOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false)
+        accountButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [accountMenuOpen])
 
   const fetchDashboard = useCallback(async (signal: AbortSignal) => {
     return readJson<Dashboard>(await request('/dashboard' + periodQuery(period), { signal }))
@@ -169,11 +201,15 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
   const organization = <><Icon name="building"/><span>{profile.organizationName}</span></>
 
   return <div className="app-shell">
-    <a className="skip-link" href="#workspace">Ir para o conteúdo</a>
+    <div className="skip-links">
+      <a className="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+      <a className="skip-link" href="#main-nav">Ir para o menu</a>
+      <button type="button" className="skip-link" onClick={openDialog}>Acessibilidade</button>
+    </div>
     <aside className="sidebar">
       <div className="sidebar-brand"><img className="brand-logo" src={inverseBrand} alt="Acorde"/><p>Gestão em sintonia.</p></div>
       <p className="nav-caption">Espaço de trabalho</p>
-      <nav aria-label="Navegação principal">
+      <nav id="main-nav" aria-label="Navegação principal" tabIndex={-1}>
         {navigation.filter(({ role }) => role === null || role === profile.role).map(({ id, label, icon }) => <button key={id} className="nav-item" aria-current={section === id ? 'page' : undefined} onClick={() => navigate(id)}>
           <Icon name={icon}/><span>{label}</span>
         </button>)}
@@ -183,24 +219,33 @@ function Workspace({ session, closeSession, dark, toggleTheme }: ThemeProps & {
         <div className="org-badge">{organization}</div>
       </div>
     </aside>
-    <main className="workspace" id="workspace" tabIndex={-1}>
+    <main className="workspace" id="workspace">
       <header className="topbar">
         <div className="workspace-context"><span className="context-label">Sua organização</span><div className="compact-org">{organization}</div></div>
         <div className="top-actions">
+          <AccessibilityButton/>
           <ThemeButton dark={dark} toggleTheme={toggleTheme}/>
-          <details className="account">
-            <summary className="avatar" aria-label="Opções da conta">{initials}</summary>
-            <div className="account-panel panel">
+          <div className="account" ref={accountRef}>
+            <button
+              ref={accountButtonRef}
+              type="button"
+              className="avatar"
+              aria-label={`Opções da conta de ${profile.name}`}
+              aria-expanded={accountMenuOpen}
+              aria-controls="account-menu"
+              onClick={() => setAccountMenuOpen((open) => !open)}
+            >{initials}</button>
+            {accountMenuOpen && <div id="account-menu" className="account-panel panel">
               <strong>{profile.name}</strong><span>{isManager ? 'Gestor' : 'Colaborador'} · {profile.organizationName}</span>
-              <button className="secondary-button" onClick={() => void logout()}><Icon name="exit"/>Sair</button>
-            </div>
-          </details>
+              <button type="button" className="secondary-button" onClick={() => void logout()}><Icon name="exit"/>Sair da conta</button>
+            </div>}
+          </div>
         </div>
       </header>
-      <div className="content" ref={content}>
+      <div className="content" id="main-content" tabIndex={-1} ref={content}>
         {notice && <div className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
           <Icon name={notice.kind === 'success' ? 'check' : 'info'}/>{notice.text}
-          <button className="icon-button" aria-label="Fechar aviso" onClick={() => setNotice(null)}>×</button>
+          <button type="button" className="icon-button" aria-label="Fechar aviso" onClick={() => setNotice(null)}><Icon name="close"/></button>
         </div>}
         {isManager && section === 'dashboard' && <DashboardPage dashboard={dashboard.data} loading={dashboard.loading} error={dashboard.error} period={period} onPeriod={setPeriod} onRetry={dashboard.reload} goRecords={(pending) => navigate('historico', pending)} goEnergy={() => navigate('energia')}/>}
         {isManager && section === 'energia' && <ActivityEntryPage kind="energy" request={request} onCreated={(text) => {
@@ -288,6 +333,10 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
   const organizationInput = useRef<HTMLSelectElement>(null)
 
   useEffect(() => {
+    document.title = `${registering ? 'Cadastrar empresa' : 'Acesse sua conta'} — Acorde 2.0`
+  }, [registering])
+
+  useEffect(() => {
     if (memberships.length) organizationInput.current?.focus()
   }, [memberships])
 
@@ -352,7 +401,7 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
       <img className="login-logo" src={inverseBrand} alt="Acorde"/>
       <div className="login-brand">
         <span className="eyebrow">Gestão em sintonia</span>
-        <h2>Dados que orientam.<br/>Ações que transformam.</h2>
+        <p className="login-headline">Dados que orientam.<br/>Ações que transformam.</p>
         <p>Monitore fontes da pegada de carbono operacional e organize os próximos passos da sua equipe.</p>
         <div className="login-pillars">
           <div><Icon name="energy"/><span>Energia elétrica</span></div>
@@ -363,7 +412,7 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
       <p className="login-footnote">Clareza para acompanhar. Colaboração para agir.</p>
     </section>
     <section className="login-form-side">
-      <div className="login-theme"><ThemeButton dark={dark} toggleTheme={toggleTheme}/></div>
+      <div className="login-theme"><AccessibilityButton/><ThemeButton dark={dark} toggleTheme={toggleTheme}/></div>
       {registering ? <form className="panel login-form" onSubmit={(event) => void register(event)}>
         <img className="compact-brand" src={dark ? inverseBrand : brand} alt="Acorde"/>
         <div><h1>Cadastrar empresa</h1><p>Crie a empresa e sua conta de gestor.</p></div>
@@ -396,7 +445,7 @@ function Login({ onLogin, expired, dark, toggleTheme }: ThemeProps & { onLogin: 
           <label htmlFor="login-password">Senha</label>
           <div className="password-field">
             <input id="login-password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} required value={password} onChange={(event) => setPassword(event.target.value)}/>
-            <button type="button" className="icon-button" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShowPassword(!showPassword)}>
+            <button type="button" className="icon-button" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>
               <Icon name={showPassword ? 'eyeOff' : 'eye'}/>
             </button>
           </div>

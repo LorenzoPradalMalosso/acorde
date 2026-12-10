@@ -277,7 +277,10 @@ extension _Screens on _AuthenticationScreenState {
         SafeArea(
           child: _ScreenList(
             children: [
-              Align(alignment: Alignment.centerRight, child: _themeButton()),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [_accessibilityButton(), _themeButton()],
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 child: Center(
@@ -578,6 +581,7 @@ extension _Screens on _AuthenticationScreenState {
               ),
             ),
           ),
+          _accessibilityButton(),
           _themeButton(),
         ],
       ),
@@ -596,7 +600,9 @@ extension _Screens on _AuthenticationScreenState {
           children: [
             Row(
               children: [
-                const Icon(Icons.cloud_outlined, color: AcordeColors.menta),
+                const ExcludeSemantics(
+                  child: Icon(Icons.cloud_outlined, color: AcordeColors.menta),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _heading(
@@ -660,9 +666,12 @@ extension _Screens on _AuthenticationScreenState {
       const SizedBox(height: 24),
       _Surface(
         onTap: _busy ? null : () => _navigate(_Destination.actions),
+        semanticLabel: _busy
+            ? 'Ações atribuídas a você, carregando'
+            : 'Ações atribuídas a você, $openCount em aberto',
         child: Row(
           children: [
-            const _IconTile(Icons.task_alt),
+            const ExcludeSemantics(child: _IconTile(Icons.task_alt)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -680,7 +689,7 @@ extension _Screens on _AuthenticationScreenState {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right),
+            const ExcludeSemantics(child: Icon(Icons.chevron_right)),
           ],
         ),
       ),
@@ -689,10 +698,11 @@ extension _Screens on _AuthenticationScreenState {
 
   Widget _shortcut(IconData icon, String label, VoidCallback tap) => _Surface(
     onTap: _busy ? null : tap,
+    semanticLabel: label,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _IconTile(icon),
+        ExcludeSemantics(child: _IconTile(icon)),
         const SizedBox(height: 16),
         _heading(label, _theme.textTheme.titleMedium),
       ],
@@ -1055,9 +1065,13 @@ extension _Screens on _AuthenticationScreenState {
                   _selectedActionId = item['id'] as String;
                   _error = null;
                 }),
+          semanticLabel:
+              '${item['title']}, prazo ${_displayDate(item['dueDate'])}, ${_statusLabel(item['state'])}',
           child: Row(
             children: [
-              const _IconTile(Icons.assignment_outlined),
+              const ExcludeSemantics(
+                child: _IconTile(Icons.assignment_outlined),
+              ),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
@@ -1074,7 +1088,7 @@ extension _Screens on _AuthenticationScreenState {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right),
+              const ExcludeSemantics(child: Icon(Icons.chevron_right)),
             ],
           ),
         ),
@@ -1144,28 +1158,37 @@ extension _Screens on _AuthenticationScreenState {
                 for (final (index, step) in steps.indexed)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      children: [
-                        Icon(
-                          index < currentStep
-                              ? Icons.check_circle_outline
-                              : index == currentStep
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          size: 19,
-                          color: index <= currentStep
-                              ? _colors.primary
-                              : _colors.onSurfaceVariant,
+                    child: Semantics(
+                      label: index < currentStep
+                          ? '${_statusLabel(step)}, etapa concluída'
+                          : index == currentStep
+                          ? '${_statusLabel(step)}, etapa atual'
+                          : '${_statusLabel(step)}, etapa pendente',
+                      child: ExcludeSemantics(
+                        child: Row(
+                          children: [
+                            Icon(
+                              index < currentStep
+                                  ? Icons.check_circle_outline
+                                  : index == currentStep
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              size: 19,
+                              color: index <= currentStep
+                                  ? _colors.primary
+                                  : _colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                index == currentStep
+                                    ? '${_statusLabel(step)} · atual'
+                                    : _statusLabel(step),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            index == currentStep
-                                ? '${_statusLabel(step)} · atual'
-                                : _statusLabel(step),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
             ],
@@ -1188,7 +1211,10 @@ extension _Screens on _AuthenticationScreenState {
   }
 
   Widget _managerScreen(Map<String, dynamic> profile) => Scaffold(
-    appBar: AppBar(title: const Text('Meu perfil')),
+    appBar: AppBar(
+      title: const Text('Meu perfil'),
+      actions: [_accessibilityButton(), _themeButton()],
+    ),
     body: SafeArea(
       child: _ScreenList(
         children: [
@@ -1214,6 +1240,7 @@ extension _Screens on _AuthenticationScreenState {
                 '${member['email']} · ${member['role'] == 'GESTOR' ? 'Gestor' : 'Colaborador'}',
               ),
               trailing: PopupMenuButton<String>(
+                tooltip: 'Opções para ${member['name']}',
                 enabled: !_busy,
                 onSelected: (value) async {
                   if (value == 'edit') {
@@ -1395,6 +1422,20 @@ extension _Screens on _AuthenticationScreenState {
     ),
     const SizedBox(height: 12),
     OutlinedButton.icon(
+      onPressed: () => showAcordeAccessibilityDialog(
+        context,
+        widget.a11y,
+        widget.onUpdateA11y,
+      ),
+      icon: const Icon(Icons.accessibility_new),
+      label: Text(
+        widget.a11y.activeCount > 0
+            ? 'Acessibilidade (${widget.a11y.activeCount} ativos)'
+            : 'Acessibilidade',
+      ),
+    ),
+    const SizedBox(height: 8),
+    OutlinedButton.icon(
       onPressed: widget.onToggleTheme,
       icon: Icon(
         widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -1404,6 +1445,20 @@ extension _Screens on _AuthenticationScreenState {
     const SizedBox(height: 8),
     FilledButton(onPressed: _busy ? null : _logout, child: const Text('Sair')),
   ];
+
+  Widget _accessibilityButton() => IconButton(
+    tooltip: 'Acessibilidade',
+    onPressed: () => showAcordeAccessibilityDialog(
+      context,
+      widget.a11y,
+      widget.onUpdateA11y,
+    ),
+    icon: Badge(
+      isLabelVisible: widget.a11y.activeCount > 0,
+      label: Text('${widget.a11y.activeCount}'),
+      child: const Icon(Icons.accessibility_new),
+    ),
+  );
 
   Widget _themeButton() => IconButton(
     tooltip: widget.isDark ? 'Ativar tema claro' : 'Ativar tema escuro',
@@ -1451,12 +1506,14 @@ class _Surface extends StatelessWidget {
   const _Surface({
     required this.child,
     this.onTap,
+    this.semanticLabel,
     this.tinted = false,
     this.prominent = false,
     this.padding = const EdgeInsets.all(16),
   });
   final Widget child;
   final VoidCallback? onTap;
+  final String? semanticLabel;
   final bool tinted;
   final bool prominent;
   final EdgeInsets padding;
@@ -1464,7 +1521,7 @@ class _Surface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    final card = Card(
       color: prominent
           ? AcordeColors.verdeProfundo
           : tinted
@@ -1483,6 +1540,14 @@ class _Surface extends StatelessWidget {
               onTap: onTap,
               child: Padding(padding: padding, child: child),
             ),
+    );
+    if (onTap == null) return card;
+    return Semantics(
+      button: true,
+      enabled: true,
+      label: semanticLabel,
+      excludeSemantics: semanticLabel != null,
+      child: card,
     );
   }
 }

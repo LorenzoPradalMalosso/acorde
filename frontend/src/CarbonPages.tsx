@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { ConfirmDialog } from './accessibility'
 import { errorMessage, jsonBody, readJson } from './api'
 import type { Activity, ActivityInputs, Request } from './api'
 import { Empty, Icon, Info, PageHeading, Status } from './ui'
@@ -226,6 +227,7 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
       : visible.length === 0 ? <div className="panel"><Empty icon="cloud" title={pendingOnly ? 'Nenhum registro pendente' : 'Nenhum registro disponível'}/></div>
       : <div className="panel table-wrap" tabIndex={0} role="region" aria-label="Registros de emissão">
         <table>
+          <caption className="sr-only">Histórico de atividades e estimativas de emissão</caption>
           <thead><tr><th scope="col">Fonte</th><th scope="col">Período</th><th scope="col">Quantidade</th><th scope="col">Estado</th><th scope="col">Emissões</th><th scope="col">Cálculo</th></tr></thead>
           <tbody>{visible.map((item) => <tr key={item.id}>
             <td><strong>{sourceName(item.category)}</strong></td>
@@ -233,7 +235,7 @@ export function RecordsPage({ request, records, loading, error, reload, onReproc
             <td>{formatNumber(item.quantity)} {item.unit}</td>
             <td><Status state={item.state}/></td>
             <td>{item.emissionsKgCo2e === null ? '—' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}</td>
-            <td><button className="link-button" onClick={() => setSelected(item)}>Ver revisões</button></td>
+            <td><button className="link-button" aria-label={`Ver revisões de ${sourceName(item.category)}, ${formatDate(item.periodStart)} a ${formatDate(item.periodEnd)}`} onClick={() => setSelected(item)}>Ver revisões</button></td>
           </tr>)}</tbody>
         </table>
       </div>}
@@ -292,10 +294,15 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
   const [reprocessing, setReprocessing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [editRegion, setEditRegion] = useState(activity.inputs?.region ?? '')
   const commute = activity.category === 'DESLOCAMENTO'
 
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialog.current?.showModal()
+    return () => { requestAnimationFrame(() => previousFocus?.focus()) }
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -331,15 +338,16 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
   }
 
   async function deleteActivity() {
-    if (!window.confirm('Excluir este registro de emissão? Ele deixará de aparecer no histórico e nos totais.')) return
     setReprocessing(true)
     setReprocessError(null)
     try {
       const response = await request(`/carbon/activities/${activity.id}`, { method: 'DELETE' })
       if (!response.ok) await readJson(response)
+      setConfirmDelete(false)
       onDeleted()
     } catch (reason) {
       setReprocessError(errorMessage(reason))
+      setConfirmDelete(false)
     } finally {
       setReprocessing(false)
     }
@@ -357,7 +365,7 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
         setReprocessError(null)
         setEditing(true)
       }}>Editar dados</button>}
-      <button type="button" className="secondary-button" disabled={reprocessing} onClick={() => void deleteActivity()}>Excluir registro</button>
+      <button type="button" className="secondary-button" disabled={reprocessing} onClick={() => setConfirmDelete(true)}>Excluir registro</button>
       {activity.state === 'PENDENTE' && <button className="primary-button" disabled={reprocessing} onClick={() => void updateActivity()}>
         {reprocessing ? 'Recalculando…' : 'Recalcular estimativa'}
       </button>}
@@ -397,11 +405,20 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
           {revision.factorValidFrom && <><dt>Validade do fator</dt><dd>{formatDate(revision.factorValidFrom)} a {revision.factorValidTo ? formatDate(revision.factorValidTo) : 'sem fim definido'}</dd></>}
           {revision.factorMethod && <><dt>Método e cobertura</dt><dd>{revision.factorMethod} · {revision.factorGases}
             {revision.factorBoundary === 'OPERACIONAL_DIRETA' && ' · Somente propulsão, sem ciclo de vida'}</dd></>}
-          {revision.factorSourceUrl && <><dt>Referência</dt><dd><a href={revision.factorSourceUrl} target="_blank" rel="noreferrer">{revision.factorSourceReference ?? 'Abrir fonte'}</a></dd></>}
+          {revision.factorSourceUrl && <><dt>Referência</dt><dd><a className="external-link" href={revision.factorSourceUrl} target="_blank" rel="noreferrer">{revision.factorSourceReference ?? 'Abrir fonte'} <Icon name="external"/><span className="sr-only">(abre em nova aba)</span></a></dd></>}
           {revision.factorAssumptions && <><dt>Premissas</dt><dd>{revision.factorAssumptions}</dd></>}
         </dl>}
         {revision.justification && <p className="muted">{revision.justification}</p>}
       </section>)}
+    <ConfirmDialog
+      open={confirmDelete}
+      title="Excluir registro de emissão"
+      message="Excluir este registro de emissão? Ele deixará de aparecer no histórico e nos totais."
+      confirmLabel="Excluir registro"
+      busy={reprocessing}
+      onCancel={() => setConfirmDelete(false)}
+      onConfirm={() => void deleteActivity()}
+    />
   </dialog>
 }
 
@@ -562,7 +579,7 @@ function FactorDetails({ factor }: { factor: Factor }) {
       {factor.combustivel && ` · ${fuels[factor.combustivel as keyof typeof fuels] ?? factor.combustivel}`}</dd>
     <dt>Validade</dt><dd>{formatDate(factor.valido_desde)} a {factor.valido_ate ? formatDate(factor.valido_ate) : 'sem fim definido'}</dd>
     {factor.metodo && <><dt>Método e cobertura</dt><dd>{factor.metodo} · {factor.gases}</dd></>}
-    {factor.fonte_url && <><dt>Referência</dt><dd><a href={factor.fonte_url} target="_blank" rel="noreferrer">{factor.referencia_fonte ?? 'Abrir fonte'}</a></dd></>}
+    {factor.fonte_url && <><dt>Referência</dt><dd><a className="external-link" href={factor.fonte_url} target="_blank" rel="noreferrer">{factor.referencia_fonte ?? 'Abrir fonte'} <Icon name="external"/><span className="sr-only">(abre em nova aba)</span></a></dd></>}
     <dt>Premissas</dt><dd>{factor.premissas}</dd>
   </dl>
 }

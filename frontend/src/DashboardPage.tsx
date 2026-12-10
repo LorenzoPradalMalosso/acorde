@@ -59,8 +59,13 @@ export function DashboardPage({ dashboard, loading, error, period, onPeriod, onR
         <h2>Composição por fonte</h2>
         <p className="muted">Participação no total estimado</p>
         <div className="composition">
-          <div className={`donut ${total && total > 0 ? 'has-data' : ''}`} style={{ '--energy-share': `${total ? (sourceValues[0].stats?.emissionsKgCo2e ?? 0) / total * 100 : 0}%` } as CSSProperties} aria-hidden="true">
-            <div><strong>{total === null ? '—' : chartNumber.format(total)}</strong><span>kg CO₂e</span></div>
+          <div
+            className={`donut ${total && total > 0 ? 'has-data' : ''}`}
+            style={{ '--energy-share': `${total ? (sourceValues[0].stats?.emissionsKgCo2e ?? 0) / total * 100 : 0}%` } as CSSProperties}
+            role="img"
+            aria-label={total ? `Composição do total de ${formatNumber(total)} kg CO₂e: ${sourceValues.map(({ name, stats }) => `${name} ${stats?.emissionsKgCo2e == null ? 'indisponível' : percent.format(stats.emissionsKgCo2e / total)}`).join(', ')}.` : 'Composição por fonte sem total calculado.'}
+          >
+            <div aria-hidden="true"><strong>{total === null ? '—' : chartNumber.format(total)}</strong><span>kg CO₂e</span></div>
           </div>
           <ul className="chart-legend">
             {sourceValues.map(({ category, name, stats }, index) => <li key={category}>
@@ -110,7 +115,8 @@ function EmissionTrend({ periods, availability }: { periods: Dashboard['periods'
   return <>
     {hasCalculation ? <figure className="trend">
       <div className="chart-axis" aria-hidden="true">{lines.map((line) => <span key={line}>{chartNumber.format(maximum * (1 - line / 4))}</span>)}</div>
-      <svg className="trend-svg" viewBox="0 0 500 142" preserveAspectRatio="none" role="img" aria-label="Evolução das emissões calculadas. Os valores por intervalo estão na tabela.">
+      <svg className="trend-svg" viewBox="0 0 500 142" preserveAspectRatio="none" role="img" aria-labelledby="trend-svg-title">
+        <title id="trend-svg-title">Evolução das emissões calculadas por intervalo. Detalhes na tabela abaixo.</title>
         <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--acorde-accent)" stopOpacity=".45"/><stop offset="100%" stopColor="var(--acorde-accent)" stopOpacity=".10"/></linearGradient></defs>
         {lines.map((line) => <line key={line} x1="0" x2="500" y1={10 + 31.25 * line} y2={10 + 31.25 * line} className="grid-line"/>)}
         {points.map((point, index) => {
@@ -129,7 +135,7 @@ function EmissionTrend({ periods, availability }: { periods: Dashboard['periods'
     {periods.length > 0 && <details className="intervals">
       <summary>Ver dados por intervalo</summary>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Dados por intervalo">
-        <table><thead><tr><th scope="col">Intervalo</th><th scope="col">Válidos</th><th scope="col">Pendentes</th><th scope="col">Emissões</th></tr></thead>
+        <table><caption className="sr-only">Emissões estimadas e contagem de registros por intervalo</caption><thead><tr><th scope="col">Intervalo</th><th scope="col">Válidos</th><th scope="col">Pendentes</th><th scope="col">Emissões</th></tr></thead>
           <tbody>{ordered.map((item) => <tr key={`${item.periodStart}-${item.periodEnd}`}><td>{formatDate(item.periodStart)} a {formatDate(item.periodEnd)}</td><td>{item.validCount}</td><td>{item.pendingCount}</td><td>{item.emissionsKgCo2e === null ? 'Sem cálculo válido' : `${formatNumber(item.emissionsKgCo2e)} kg CO₂e`}</td></tr>)}</tbody>
         </table>
       </div>
