@@ -55,11 +55,14 @@ Future<void> showAcordeAccessibilityDialog(
         ];
 
         return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
           title: Semantics(
             header: true,
             child: const Text('Acessibilidade'),
           ),
-          content: SingleChildScrollView(
+          content: Scrollbar(
+            thumbVisibility: true,
+            child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,6 +121,7 @@ Future<void> showAcordeAccessibilityDialog(
                 ),
               ],
             ),
+          ),
           ),
           actions: [
             TextButton(

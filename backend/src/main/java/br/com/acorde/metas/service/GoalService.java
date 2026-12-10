@@ -3,6 +3,7 @@ package br.com.acorde.metas.service;
 import br.com.acorde.metas.dto.CreateGoalRequest;
 import br.com.acorde.metas.dto.GoalResponse;
 import br.com.acorde.platform.errors.ApiException;
+import br.com.acorde.platform.validation.DateBounds;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -63,10 +64,10 @@ public class GoalService {
     }
 
     private void validate(CreateGoalRequest request) {
-        if (request.basePeriodEnd().isBefore(request.basePeriodStart())
-                || !List.of("ENERGIA_ELETRICA", "DESLOCAMENTO").contains(request.category())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "Categoria ou período-base inválido.");
+        if (!List.of("ENERGIA_ELETRICA", "DESLOCAMENTO").contains(request.category())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "validation_error", "Categoria inválida.");
         }
+        DateBounds.validateGoalDates(request.basePeriodStart(), request.basePeriodEnd(), request.dueDate());
     }
 
     private static ApiException notFound() {

@@ -553,6 +553,18 @@ class _AuthenticationScreenState extends State<AuthenticationScreen> {
       setState(() => _error = 'Informe a ocupação incluindo o condutor.');
       return;
     }
+    final minDate = DateTime(2000, 1, 1);
+    final now = DateTime.now();
+    final maxDate = DateTime(now.year + 5, now.month, now.day);
+    if (start != null &&
+        end != null &&
+        (start.isBefore(minDate) || end.isAfter(maxDate))) {
+      setState(
+        () => _error =
+            'O período deve estar entre 01/01/2000 e ${_displayDate(_isoDate(maxDate))}.',
+      );
+      return;
+    }
     if (start == null ||
         end == null ||
         _isoDate(start) != startText ||
