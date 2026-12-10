@@ -4,7 +4,7 @@ import { ConfirmDialog } from './accessibility'
 import { errorMessage, jsonBody, readJson } from './api'
 import type { Action, Goal, Member, Request } from './api'
 import { Empty, Icon, Info, PageHeading, Status } from './ui'
-import { formatDate, formatNumber, sourceName, sources, statusLabel } from './format'
+import { formatDate, formatNumber, MAX_PLANNING_DATE, MIN_DATE, sourceName, sources, statusLabel } from './format'
 
 const goalStates = ['ATIVA', 'CONCLUIDA', 'CANCELADA']
 const actionStates = ['PLANEJADA', 'EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA']
@@ -281,22 +281,36 @@ function PlanDialog({ type, selectedGoal, editGoal, editAction, goals, members, 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setBusy(true)
     setError(null)
     const fields = new FormData(event.currentTarget)
+    const dueDate = String(fields.get('dueDate'))
+    if (isGoal) {
+      if (start < MIN_DATE || end > MAX_PLANNING_DATE || end < start) {
+        setError(`Confira o período-base: deve estar entre ${formatDate(MIN_DATE)} e ${formatDate(MAX_PLANNING_DATE)}, com fim igual ou posterior ao início.`)
+        return
+      }
+      if (dueDate < end || dueDate > MAX_PLANNING_DATE) {
+        setError(`O prazo da meta deve estar entre ${formatDate(end)} e ${formatDate(MAX_PLANNING_DATE)} (até 20 anos).`)
+        return
+      }
+    } else if (dueDate < MIN_DATE || dueDate > MAX_PLANNING_DATE) {
+      setError(`O prazo da ação deve estar entre ${formatDate(MIN_DATE)} e ${formatDate(MAX_PLANNING_DATE)} (até 20 anos).`)
+      return
+    }
+    setBusy(true)
     const body = isGoal ? {
       category: fields.get('category'),
       basePeriodStart: start,
       basePeriodEnd: end,
       baseValueKgCo2e: fields.get('baseValue'),
       targetPercent: fields.get('target'),
-      dueDate: fields.get('dueDate'),
+      dueDate,
     } : {
       goalId: fields.get('goal'),
       responsibleMemberId: fields.get('member'),
       title: String(fields.get('title')).trim(),
       description: String(fields.get('description')).trim() || null,
-      dueDate: fields.get('dueDate'),
+      dueDate,
     }
 
     try {
@@ -321,10 +335,14 @@ function PlanDialog({ type, selectedGoal, editGoal, editAction, goals, members, 
             <select id="goal-category" name="category" defaultValue={editGoal?.category}>{sources.map((source) => <option key={source.category} value={source.category}>{source.name}</option>)}</select>
           </div>
           <label className="field">Valor-base (kg CO₂e)<input name="baseValue" type="number" min="0" step="any" defaultValue={editGoal?.baseValueKgCo2e} required/></label>
-          <label className="field">Início do período-base<input type="date" required value={start} onChange={(event) => setStart(event.target.value)} max={end || undefined}/></label>
-          <label className="field">Fim do período-base<input type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || undefined}/></label>
+          <label className="field">Início do período-base<input type="date" required value={start} onChange={(event) => setStart(event.target.value)} min={MIN_DATE} max={end || MAX_PLANNING_DATE}/></label>
+          <label className="field">Fim do período-base<input type="date" required value={end} onChange={(event) => setEnd(event.target.value)} min={start || MIN_DATE} max={MAX_PLANNING_DATE}/></label>
           <label className="field">Redução-alvo (%)<input name="target" type="number" min="0.01" max="100" step="any" defaultValue={editGoal?.targetPercent} required/></label>
-          <label className="field">Prazo<input name="dueDate" type="date" defaultValue={editGoal?.dueDate} required/></label>
+          <div className="field">
+            <label htmlFor="goal-due-date">Prazo</label>
+            <input id="goal-due-date" name="dueDate" type="date" defaultValue={editGoal?.dueDate} min={end || MIN_DATE} max={MAX_PLANNING_DATE} aria-describedby="goal-due-help" required/>
+            <small id="goal-due-help" className="muted">Até {formatDate(MAX_PLANNING_DATE)} (máximo 20 anos).</small>
+          </div>
         </> : <>
           <div className="field">
             <label htmlFor="action-goal">Meta</label>
@@ -341,7 +359,11 @@ function PlanDialog({ type, selectedGoal, editGoal, editAction, goals, members, 
             </select>
           </div>
           <label className="field">Título<input name="title" maxLength={160} defaultValue={editAction?.title} required/></label>
-          <label className="field">Prazo<input name="dueDate" type="date" defaultValue={editAction?.dueDate} required/></label>
+          <div className="field">
+            <label htmlFor="action-due-date">Prazo</label>
+            <input id="action-due-date" name="dueDate" type="date" defaultValue={editAction?.dueDate} min={MIN_DATE} max={MAX_PLANNING_DATE} aria-describedby="action-due-help" required/>
+            <small id="action-due-help" className="muted">Até {formatDate(MAX_PLANNING_DATE)} (máximo 20 anos).</small>
+          </div>
           <label className="field wide-field">Descrição<textarea name="description" maxLength={4000} rows={3} defaultValue={editAction?.description ?? ''}/></label>
         </>}
       </fieldset>

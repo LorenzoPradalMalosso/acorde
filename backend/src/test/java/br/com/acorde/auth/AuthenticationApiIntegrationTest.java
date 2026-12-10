@@ -1127,6 +1127,21 @@ class AuthenticationApiIntegrationTest {
         mvc.perform(patch("/api/goals/" + goalId + "/state").header("Authorization", bearer(managerA))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"state\":\"CONCLUIDA\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CONCLUIDA"));
+
+        String futureTenYears = java.time.LocalDate.now().plusYears(10).toString();
+        String futureHundredYears = java.time.LocalDate.now().plusYears(100).toString();
+        String validLongTermGoal = objectMapper.writeValueAsString(Map.of(
+                "category", "ENERGIA_ELETRICA", "basePeriodStart", "2025-01-01", "basePeriodEnd", "2025-12-31",
+                "baseValueKgCo2e", "100", "targetPercent", "20", "dueDate", futureTenYears));
+        mvc.perform(post("/api/goals").header("Authorization", bearer(managerA))
+                        .contentType(MediaType.APPLICATION_JSON).content(validLongTermGoal))
+                .andExpect(status().isCreated());
+        String invalidHundredYearGoal = objectMapper.writeValueAsString(Map.of(
+                "category", "ENERGIA_ELETRICA", "basePeriodStart", "2025-01-01", "basePeriodEnd", "2025-12-31",
+                "baseValueKgCo2e", "100", "targetPercent", "20", "dueDate", futureHundredYears));
+        mvc.perform(post("/api/goals").header("Authorization", bearer(managerA))
+                        .contentType(MediaType.APPLICATION_JSON).content(invalidHundredYearGoal))
+                .andExpect(status().isBadRequest());
     }
 
     private UUID insertSyntheticFactor(String category, String unit, String region, String value,

@@ -269,14 +269,18 @@ void main() {
       expect(find.text('Acessibilidade'), findsOneWidget);
       expect(find.text('Tamanho do texto'), findsOneWidget);
 
-      await tester.tap(find.text('Grande (115%)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Alto contraste'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Reduzir animações'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Espaçamento de leitura'));
-      await tester.pumpAndSettle();
+      for (final label in [
+        'Grande (115%)',
+        'Alto contraste',
+        'Reduzir animações',
+        'Espaçamento de leitura',
+      ]) {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
 
       await tester.tap(find.widgetWithText(FilledButton, 'Fechar'));
       await tester.pumpAndSettle();
@@ -291,7 +295,9 @@ void main() {
 
       await tester.tap(find.byTooltip('Acessibilidade'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Restaurar padrão'));
+      final reset = find.text('Restaurar padrão');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Fechar'));
       await tester.pumpAndSettle();
@@ -310,12 +316,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(420, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final handle = tester.ensureSemantics();
-    addTearDown(handle.dispose);
-
-    await tester.pumpWidget(const AcordeApp());
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    try {
+      await tester.pumpWidget(const AcordeApp());
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+    } finally {
+      handle.dispose();
+    }
   });
 }

@@ -10,6 +10,7 @@ import br.com.acorde.fatores.repository.FactorRepository;
 import br.com.acorde.organizacoes.model.MemberRole;
 import br.com.acorde.organizacoes.repository.OrganizationMemberRepository;
 import br.com.acorde.platform.errors.ApiException;
+import br.com.acorde.platform.validation.DateBounds;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -197,7 +198,7 @@ public class CarbonActivityService {
         UUID memberId = claimUuid(jwt, "member_id");
         String category = lockOwnedActivity(activityId, organizationId, memberId);
         requireRole(jwt, "ENERGIA_ELETRICA".equals(category) ? MemberRole.GESTOR : MemberRole.COLABORADOR);
-        if (request.periodEnd().isBefore(request.periodStart())) throw invalid("Período final deve ser igual ou posterior ao inicial");
+        DateBounds.validateActivityPeriod(request.periodStart(), request.periodEnd());
 
         BigDecimal quantity;
         String unit;
@@ -432,7 +433,7 @@ public class CarbonActivityService {
                                     LocalDate end) {}
 
     private static void validatePeriod(ActivityRequest request) {
-        if (request.periodEnd().isBefore(request.periodStart())) throw invalid("Período final deve ser igual ou posterior ao inicial");
+        DateBounds.validateActivityPeriod(request.periodStart(), request.periodEnd());
     }
     private static ApiException invalid(String message) { return new ApiException(HttpStatus.BAD_REQUEST, "validation_error", message); }
 }

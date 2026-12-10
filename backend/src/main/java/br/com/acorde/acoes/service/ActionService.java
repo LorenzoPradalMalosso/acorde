@@ -3,6 +3,7 @@ package br.com.acorde.acoes.service;
 import br.com.acorde.acoes.dto.ActionResponse;
 import br.com.acorde.acoes.dto.CreateActionRequest;
 import br.com.acorde.platform.errors.ApiException;
+import br.com.acorde.platform.validation.DateBounds;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -20,6 +21,7 @@ public class ActionService {
 
     @Transactional
     public ActionResponse create(UUID organizationId, CreateActionRequest request) {
+        DateBounds.validateActionDueDate(request.dueDate());
         validateReferences(organizationId, request);
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -41,6 +43,7 @@ public class ActionService {
 
     @Transactional
     public ActionResponse update(UUID id, UUID organizationId, CreateActionRequest request) {
+        DateBounds.validateActionDueDate(request.dueDate());
         find(id, organizationId);
         validateReferences(organizationId, request);
         if (jdbc.update("""

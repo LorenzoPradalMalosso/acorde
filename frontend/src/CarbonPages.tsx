@@ -4,7 +4,7 @@ import { ConfirmDialog } from './accessibility'
 import { errorMessage, jsonBody, readJson } from './api'
 import type { Activity, ActivityInputs, Request } from './api'
 import { Empty, Icon, Info, PageHeading, Status } from './ui'
-import { formatDate, formatNumber, sourceName, sources } from './format'
+import { formatDate, formatNumber, MAX_ACTIVITY_DATE, MIN_DATE, sourceName, sources } from './format'
 import type { SourceFilter } from './format'
 
 const commuteModes = {
@@ -162,8 +162,8 @@ export function ActivityEntryPage({ request, kind, onCreated, goRecords }: {
           {commute ? <TransportFields key={formVersion}/> : <label className="field">Consumo (kWh) *<input name="consumption" type="number" min="0.000001" step="0.000001" required placeholder="Ex.: 1250,5"/></label>}
           {commute ? <label className="field">Região *<input name="region" required maxLength={160} placeholder="Ex.: BR-SP"/></label> :
             <EnergyRegionSelect request={request} value={region} onChange={(value) => { setRegion(value); setEnergyFactors(null); setSelectedFactor('') }}/>}
-          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => { setStart(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} max={end || undefined}/></label>
-          <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => { setEnd(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} min={start || undefined}/></label>
+          <label className="field">Início do período *<input name="periodStart" type="date" required value={start} onChange={(event) => { setStart(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} min={MIN_DATE} max={end || MAX_ACTIVITY_DATE}/></label>
+          <label className="field">Fim do período *<input name="periodEnd" type="date" required value={end} onChange={(event) => { setEnd(event.target.value); setEnergyFactors(null); setSelectedFactor('') }} min={start || MIN_DATE} max={MAX_ACTIVITY_DATE}/></label>
         </fieldset>
         {!commute && <div className="info-banner" aria-live="polite"><Icon name="info"/><div>
           <strong>Fator para a rede e o período</strong>
@@ -378,8 +378,8 @@ function CalculationDialog({ request, activity, onClose, onDeleted, onReprocesse
         {commute ? <TransportFields inputs={activity.inputs}/> :
           <label className="field">Consumo (kWh)<input name="consumption" type="number" min="0.000001" step="0.000001" defaultValue={activity.quantity} required/></label>}
         {commute ? <label className="field">Região<input name="region" maxLength={160} defaultValue={activity.inputs.region ?? ''} required/></label> : <EnergyRegionSelect request={request} value={editRegion} onChange={setEditRegion}/>}
-        <label className="field">Início do período<input name="periodStart" type="date" defaultValue={activity.periodStart} required/></label>
-        <label className="field">Fim do período<input name="periodEnd" type="date" defaultValue={activity.periodEnd} required/></label>
+        <label className="field">Início do período<input name="periodStart" type="date" defaultValue={activity.periodStart} min={MIN_DATE} max={MAX_ACTIVITY_DATE} required/></label>
+        <label className="field">Fim do período<input name="periodEnd" type="date" defaultValue={activity.periodEnd} min={MIN_DATE} max={MAX_ACTIVITY_DATE} required/></label>
       </fieldset>
       <div className="form-actions">
         <button type="button" className="secondary-button" disabled={reprocessing} onClick={() => setEditing(false)}>Cancelar</button>
